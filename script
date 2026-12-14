@@ -1,5 +1,5 @@
 -- ============================================================================
---  BITE BY MORNING / DAYLIGHT — CHEAT (FIXED + MISC + NEW YEAR)
+--  BITE BY MORNING / DAYLIGHT — CHEAT (FIXED + MISC + NEW YEAR + FUN)
 -- ============================================================================
 
 -- ─── 1. Load ReduceUI ──────────────────────────────────────────────────────
@@ -13,6 +13,11 @@ end)
 
 if not okLib or not Library then
     warn("[BBMC] Failed to load ReduceUI. Check link/executor.")
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = "Error",
+        Text = "Failed to load UI library. Check internet/executor.",
+        Duration = 10
+    })
     return
 end
 
@@ -37,7 +42,8 @@ local TeleportService     = game:GetService("TeleportService")
 local Camera              = workspace.CurrentCamera
 local LocalPlayer         = Players.LocalPlayer
 local Lighting            = game:GetService("Lighting")
-local TweenService = game:GetService("TweenService")
+local TweenService        = game:GetService("TweenService")
+local SoundService        = game:GetService("SoundService")
 
 -- ─── 3. Settings ───────────────────────────────────────────────────────────
 local S = {
@@ -50,12 +56,21 @@ local S = {
     MaxDistance = math.huge, FadeByDistance = true,
     BoxThickness = 1, TextSize = 14,
 
+    MenuKey = Enum.KeyCode.LeftAlt,
+
     -- Visuals
     NoFog = false,
     FullBright = false,
     NoTextures = false,
     NoParticles = false,
     NoBlur = false,
+
+    -- Fun Visuals
+    RainbowChar = false,
+    CustomCrosshair = false,
+    NightMode = false,
+    Trails = false,
+    CustomSound = false,
 
     -- Hitbox
     HitboxEnabled = false,
@@ -65,9 +80,10 @@ local S = {
     StaminaESPEnabled = false,
     ColorStamina = Color3.fromRGB(0, 200, 255),
 
-    -- Battery ESP
+    -- Battery ESP & Auto
     BatteryESPEnabled = false,
     ColorBattery = Color3.fromRGB(0, 255, 255),
+    AutoBatteryEnabled = false,
 
     -- Generator ESP & Auto
     GenESPEnabled = false,
@@ -95,6 +111,18 @@ local S = {
     UITheme = "Default",
     UISnowEnabled = true,
     MapSnowEnabled = true,
+
+    -- Keys Table (Сюда вписывай свои ключи)
+    KeysTable = {
+        "KEY_KEYTOKENVJQRTFVJAMOB",
+    },
+
+    -- Stats
+    Stats = {
+        GeneratorsFixed = 0,
+        Escapes = 0,
+        Kills = 0
+    }
 }
 
 -- ─── 4. Runtime state ──────────────────────────────────────────────────────
@@ -113,6 +141,8 @@ local trapESP_Objects = {}
 local genESP_Objects = {}
 local autoGen_Running = false
 local snowParticles = nil
+local customCrosshair = nil
+local trailPart = nil
 local defaultLighting = {
     Brightness = Lighting.Brightness,
     ClockTime = Lighting.ClockTime,
@@ -175,7 +205,6 @@ end
 local function getAttributeSafe(instance, name)
     local val = instance:GetAttribute(name)
     if val ~= nil then return val end
-    -- Пробуем в нижнем регистре и капсом
     local ok, v = pcall(function() return instance:GetAttribute(string.lower(name)) end)
     if ok and v ~= nil then return v end
     ok, v = pcall(function() return instance:GetAttribute(string.upper(name)) end)
@@ -217,7 +246,6 @@ local function syncUIFromS()
         local val = S[key]
         if val ~= nil then 
             updateElement(el, val)
-            -- ✅ Принудительно обновляем цвет для слайдеров
             if el.SetTheme then pcall(function() el:SetTheme(S.UITheme) end) end
         end
     end
@@ -408,7 +436,12 @@ end
 local function updatePlayer(player, fc, myPosCached)
     if not player or not player.Parent then return end
     if player == LocalPlayer then return end
+    
     local d = playerData[player]
+    if not d then
+        d = createData(player)
+        if not d then return end
+    end
 
     local character = player.Character
     if not character or not character.Parent then
@@ -429,7 +462,7 @@ local function updatePlayer(player, fc, myPosCached)
         return
     end
 
-    local data = d or createData(player)
+    local data = d
     data._hidden = false
 
     local minX, minY, maxX, maxY = getUniformBounds(character)
@@ -479,7 +512,7 @@ local function updatePlayer(player, fc, myPosCached)
 
     local cx = (minX + maxX) / 2
 
-    -- Stamina Bar (ИСПРАВЛЕНО)
+    -- Stamina Bar
     if S.StaminaESPEnabled then
         local staminaValue = getAttributeSafe(character, "STAMINA") or getAttributeSafe(character, "Stamina") or 100
         local maxStamina = getAttributeSafe(character, "MAXSTAMINA") or getAttributeSafe(character, "MaxStamina") or 100
@@ -695,6 +728,7 @@ local ESPPage      = Window:AddPage({ Name = "ESP", Section = "VISUALS", Icon = 
 local WorldPage    = Window:AddPage({ Name = "World", Section = "VISUALS", Icon = "map", Description = "Minions, Traps, Gens" })
 local MovementPage = Window:AddPage({ Name = "Movement", Section = "MOVEMENT", Icon = "zap", Description = "Speed, Fly, Noclip" })
 local VisualsPage  = Window:AddPage({ Name = "Visuals", Section = "VISUALS", Icon = "sun", Description = "Environment & Optimization" })
+--local FunPage      = Window:AddPage({ Name = "Fun", Section = "VISUALS", Icon = "star", Description = "Fun Visual Effects" })
 local MiscPage     = Window:AddPage({ Name = "Misc", Section = "UTILITY", Icon = "settings", Description = "Server Hop & Themes" })
 local ConfigPage   = Window:AddPage({ Name = "Config", Section = "SETTINGS", Icon = "cog", Description = "Save & Load" })
 
@@ -704,6 +738,7 @@ local WorldSec        = WorldPage:AddSection("World Objects")
 local AutoSec         = WorldPage:AddSection("Automation")
 local MoveSec         = MovementPage:AddSection("Character")
 local FlySec          = MovementPage:AddSection("Fly & Noclip")
+local EmoteSec        = MovementPage:AddSection("Emotes")
 local CombatSec       = MovementPage:AddSection("Combat & Stamina")
 local ConfigSec       = ConfigPage:AddSection("Configuration")
 local MenuBindSec     = ConfigPage:AddSection("Menu Settings")
@@ -729,10 +764,9 @@ local function SafeTeleport(targetCFrame, stayInAir)
     if tpConnection then tpConnection:Disconnect() end
     if tpPlatform then tpPlatform:Destroy() end
 
-    -- Создаем БОЛЬШУЮ платформу
     tpPlatform = Instance.new("Part")
     tpPlatform.Name = "BBMC_TP_Platform"
-    tpPlatform.Size = Vector3.new(200, 1, 200) -- Огромная, чтобы античит видел опору
+    tpPlatform.Size = Vector3.new(200, 1, 200)
     tpPlatform.Transparency = 0.7
     tpPlatform.CanCollide = true
     tpPlatform.Anchored = true
@@ -756,7 +790,6 @@ local function SafeTeleport(targetCFrame, stayInAir)
         local distance = direction.Magnitude
 
         if distance < 5 then
-            -- Достигли цели
             tpPlatform.CFrame = CFrame.new(targetPos - Vector3.new(0, 3, 0))
             hrp.CFrame = CFrame.new(targetPos)
             hrp.Velocity = Vector3.zero
@@ -765,7 +798,6 @@ local function SafeTeleport(targetCFrame, stayInAir)
             if tpConnection then tpConnection:Disconnect() end
             
             if stayInAir then
-                -- Оставляем БОЛЬШУЮ платформу под игроком навсегда
                 notify("Teleport", "You are now standing on a big platform", "success", 2)
             else
                 if tpPlatform then tpPlatform:Destroy() end
@@ -782,8 +814,6 @@ local function SafeTeleport(targetCFrame, stayInAir)
         end
         
         tpPlatform.CFrame = tpPlatform.CFrame + moveVector
-        
-        -- Принудительно ставим игрока на платформу
         hrp.CFrame = CFrame.new(tpPlatform.Position + Vector3.new(0, 3.5, 0))
         hrp.Velocity = Vector3.zero
     end)
@@ -791,7 +821,56 @@ local function SafeTeleport(targetCFrame, stayInAir)
     notify("Teleport", "Moving platform started...", "info", 2)
 end
 
--- TP to Top of Map (с большой платформой)
+local function GetFuseBox()
+    local maps = workspace:FindFirstChild("MAPS")
+    local gameMap = maps and maps:FindFirstChild("GAME MAP")
+    if not gameMap then return nil end
+
+    for _, mapFolder in ipairs(gameMap:GetChildren()) do
+        local fuseFolder = mapFolder:FindFirstChild("FuseBoxes")
+        if fuseFolder then
+            for _, fuse in ipairs(fuseFolder:GetChildren()) do
+                if fuse:IsA("BasePart") or fuse:IsA("Model") then
+                    local inserted = fuse:GetAttribute("Inserted")
+                    if inserted == false or inserted == nil then
+                        if fuse:IsA("Model") then
+                            local bp = fuse:FindFirstChildWhichIsA("BasePart", true)
+                            if bp then return bp end
+                        else
+                            return fuse
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function GetEscapePoint()
+    local maps = workspace:FindFirstChild("MAPS")
+    local gameMap = maps and maps:FindFirstChild("GAME MAP")
+    if not gameMap then return nil end
+    local mapFolder = gameMap:FindFirstChild("Warehouse")
+    if not mapFolder then
+        for _, child in ipairs(gameMap:GetChildren()) do
+            if child:FindFirstChild("Escapes") then
+                mapFolder = child
+                break
+            end
+        end
+    end
+    if not mapFolder then return nil end
+    local escapes = mapFolder:FindFirstChild("Escapes")
+    if not escapes then return nil end
+    local escapePoint = escapes:FindFirstChild("EscapePoint")
+    if escapePoint and escapePoint:IsA("BasePart") then
+        return escapePoint
+    end
+    return nil
+end
+
+-- Кнопки телепорта
 TPSec:AddButton({
     Name = "TP to Top of Map",
     Description = "Teleports you high and keeps you there on a large platform",
@@ -806,7 +885,6 @@ TPSec:AddButton({
     end
 })
 
--- TP to Map Spawn (без зависания)
 TPSec:AddButton({
     Name = "TP to Map Spawn",
     Description = "Teleports to the current map spawn",
@@ -814,17 +892,14 @@ TPSec:AddButton({
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
         if not hrp then notify("Teleport", "Character not found", "error", 2); return end
-
         local maps = workspace:FindFirstChild("MAPS")
         local gameMap = maps and maps:FindFirstChild("GAME MAP")
-        
         if gameMap then
             local spawnsFolder = nil
             for _, mapFolder in ipairs(gameMap:GetChildren()) do
                 spawnsFolder = mapFolder:FindFirstChild("Spawns")
                 if spawnsFolder then break end
             end
-
             if spawnsFolder then
                 local survivorSpawns = spawnsFolder:FindFirstChild("Survivor")
                 if survivorSpawns then
@@ -842,7 +917,6 @@ TPSec:AddButton({
     end
 })
 
--- TP to Lobby Spawn (без зависания)
 TPSec:AddButton({
     Name = "TP to Lobby Spawn",
     Description = "Teleports to the Lobby spawn",
@@ -852,34 +926,19 @@ TPSec:AddButton({
     end
 })
 
--- Функция поиска EscapePoint
-local function GetEscapePoint()
-    local maps = workspace:FindFirstChild("MAPS")
-    local gameMap = maps and maps:FindFirstChild("GAME MAP")
-    if not gameMap then return nil end
-
-    local mapFolder = gameMap:FindFirstChild("Warehouse")
-    if not mapFolder then
-        for _, child in ipairs(gameMap:GetChildren()) do
-            if child:FindFirstChild("Escapes") then
-                mapFolder = child
-                break
-            end
+TPSec:AddButton({
+    Name = "TP to FuseBox",
+    Description = "Teleports to the FuseBox",
+    Callback = function()
+        local fuse = GetFuseBox()
+        if fuse then
+            SafeTeleport(fuse.CFrame, false)
+        else
+            notify("Teleport", "FuseBox not found", "error", 3)
         end
     end
-    if not mapFolder then return nil end
+})
 
-    local escapes = mapFolder:FindFirstChild("Escapes")
-    if not escapes then return nil end
-
-    local escapePoint = escapes:FindFirstChild("EscapePoint")
-    if escapePoint and escapePoint:IsA("BasePart") then
-        return escapePoint
-    end
-    return nil
-end
-
--- TP to Escape Point (Manual)
 TPSec:AddButton({
     Name = "TP to Escape Point",
     Description = "Teleports to the Escape Point",
@@ -894,6 +953,7 @@ TPSec:AddButton({
 })
 
 -- Auto Escape Toggle
+local AutoEscapeToggle
 AutoEscapeToggle = TPSec:AddToggle({
     Name = "Auto Escape (6 AM)",
     Description = "Teleports you to Escape Point when timer is near 6 AM",
@@ -908,13 +968,168 @@ AutoEscapeToggle = TPSec:AddToggle({
     end
 })
 
--- Слайдер для настройки времени (за сколько секунд до конца)
 TPSec:AddSlider({
     Name = "Auto Escape Offset (sec)",
     Description = "Teleport this many seconds before timer ends",
     Min = 1, Max = 30, Default = 1,
     Callback = function(v)
         escapeTimeOffset = v
+    end
+})
+
+-- Универсальный поиск всех батарей (в IGNORE.Battery, IGNORE и batteries на карте)
+local function GetBatteryList()
+    local batteries = {}
+    
+    local function addBattery(obj)
+        if not obj then return end
+        if obj:IsA("Model") or obj:IsA("BasePart") then
+            if string.find(string.lower(obj.Name), "battery") then
+                table.insert(batteries, obj)
+            end
+        end
+    end
+    
+    -- 1. Проверяем workspace.IGNORE.Battery (это может быть модель или папка)
+    local ignore = workspace:FindFirstChild("IGNORE") or workspace:FindFirstChild("Ignore")
+    if ignore then
+        local batObj = ignore:FindFirstChild("Battery") or ignore:FindFirstChild("BATTERY") or ignore:FindFirstChild("batteries") or ignore:FindFirstChild("Batteries")
+        if batObj then
+            -- Если это модель — добавляем её саму
+            if batObj:IsA("Model") or batObj:IsA("BasePart") then
+                addBattery(batObj)
+            end
+            -- Если это папка — перебираем детей
+            if batObj:IsA("Folder") then
+                for _, child in ipairs(batObj:GetChildren()) do
+                    addBattery(child)
+                end
+            end
+        else
+            -- Если папки нет, перебираем сам IGNORE
+            for _, child in ipairs(ignore:GetChildren()) do
+                addBattery(child)
+            end
+        end
+    end
+    
+    -- 2. Проверяем MAPS["GAME MAP"].<Карта>.batteries
+    local maps = workspace:FindFirstChild("MAPS")
+    local gameMap = maps and maps:FindFirstChild("GAME MAP")
+    if gameMap then
+        for _, mapFolder in ipairs(gameMap:GetChildren()) do
+            local batObj = mapFolder:FindFirstChild("batteries") or mapFolder:FindFirstChild("Batteries") or mapFolder:FindFirstChild("BATTERIES")
+            if batObj then
+                if batObj:IsA("Model") or batObj:IsA("BasePart") then
+                    addBattery(batObj)
+                end
+                if batObj:IsA("Folder") then
+                    for _, child in ipairs(batObj:GetChildren()) do
+                        addBattery(child)
+                    end
+                end
+            end
+        end
+    end
+    
+    return batteries
+end
+
+local AutoBatteryToggle
+AutoBatteryToggle = TPSec:AddToggle({
+    Name = "Auto Battery",
+    Description = "Finds battery, picks it up, and inserts into FuseBox",
+    Default = false,
+    Callback = function(v)
+        S.AutoBatteryEnabled = v
+        if v then
+            notify("Auto Battery", "Looking for battery...", "info", 2)
+            task.spawn(function()
+                while S.AutoBatteryEnabled do
+                    local batteries = GetBatteryList()
+                    local fuse = GetFuseBox()
+                    
+                    if #batteries > 0 and fuse then
+                        local closestBat = nil
+                        local closestDist = 9999
+                        local char = LocalPlayer.Character
+                        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                        
+                        if hrp then
+                            for _, bat in ipairs(batteries) do
+                                local batPart = bat:FindFirstChildWhichIsA("BasePart", true) or (bat:IsA("BasePart") and bat)
+                                if batPart then
+                                    local dist = (hrp.Position - batPart.Position).Magnitude
+                                    if dist < closestDist then
+                                        closestDist = dist
+                                        closestBat = bat
+                                    end
+                                end
+                            end
+                            
+                            if closestBat then
+                                local batPart = closestBat:FindFirstChildWhichIsA("BasePart", true) or (closestBat:IsA("BasePart") and closestBat)
+                                if batPart then
+                                    -- 1. Телепорт к батарее
+                                    notify("Auto Battery", "Found battery! Teleporting...", "info", 2)
+                                    SafeTeleport(batPart.CFrame, false)
+                                    task.wait(1) -- Ждем, чтобы сервер зарегистрировал позицию
+                                    
+                                    -- 2. Эмулируем нажатие F (держим 2 сек)
+                                    if keypress and keyrelease then
+                                        keypress(0x46) -- F
+                                        task.wait(4)
+                                        keyrelease(0x46)
+                                    else
+                                        -- Fallback: через ProximityPrompt
+                                        local prompt = closestBat:FindFirstChildWhichIsA("ProximityPrompt", true)
+                                        if prompt then
+                                            pcall(function()
+                                                prompt:InputHoldBegin()
+                                                task.wait(2)
+                                                prompt:InputHoldEnd()
+                                            end)
+                                        end
+                                    end
+                                    task.wait(1)
+                                    
+                                    -- 3. Телепорт к FuseBox
+                                    SafeTeleport(fuse.CFrame, false)
+                                    task.wait(1)
+                                    
+                                    -- 4. Эмулируем нажатие F (держим 5.5 сек)
+                                    if keypress and keyrelease then
+                                        keypress(0x46)
+                                        task.wait(6)
+                                        keyrelease(0x46)
+                                    else
+                                        local prompt = fuse:FindFirstChildWhichIsA("ProximityPrompt", true)
+                                        if prompt then
+                                            pcall(function()
+                                                prompt:InputHoldBegin()
+                                                task.wait(6)
+                                                prompt:InputHoldEnd()
+                                            end)
+                                        end
+                                    end
+                                    task.wait(1)
+                                    notify("Auto Battery", "Battery delivered!", "success", 2)
+                                end
+                            end
+                        end
+                    else
+                        if #batteries == 0 then
+                            notify("Auto Battery", "No batteries found", "warn", 2)
+                        else
+                            notify("Auto Battery", "No empty FuseBox found", "warn", 2)
+                        end
+                    end
+                    task.wait(2)
+                end
+            end)
+        else
+            notify("Auto Battery", "Disabled", "info", 2)
+        end
     end
 })
 
@@ -1003,6 +1218,94 @@ track("GenAutoDelay", AutoSec:AddSlider({
 track("FlyEnabled", FlySec:AddToggle({ Name = "Fly", Default = false, Flag = "fly_enabled", Callback = function(v) S.FlyEnabled = v; if v then startFly() else stopFly() end end }))
 track("FlySpeed", FlySec:AddSlider({ Name = "Fly Speed", Min = 1, Max = 300, Default = 50, Flag = "fly_speed", Callback = function(v) S.FlySpeed = v end }))
 track("NoclipEnabled", FlySec:AddToggle({ Name = "Noclip", Default = false, Flag = "noclip", Callback = function(v) S.NoclipEnabled = v; setNoclip(v) end }))
+
+-- Emotes
+local emoteNames = {
+    "A Dare", "Birdbrain", "Boat Dance", "Clown", "Down", "EmoteClass", "Flex", "Friendly Stance", 
+    "Good for You", "Hardstyle", "Heroic Dance", "Join us for a Bite", "Jump for Joy", "Low Cortisol", 
+    "Low Cortisol-Ennard", "Math", "Mystery", "Oh Yeah", "PBJ", "Panic", "Pop Dat", "Prince of Egypt", 
+    "RAAHH", "Smile", "Yoink Sploinky"
+}
+
+local function PlayEmote(emoteName)
+    local char = LocalPlayer.Character
+    if not char then return end
+    
+    -- 1. Сначала пробуем BindableFunction (если есть)
+    local animate = char:FindFirstChild("Animate")
+    local playEmote = animate and animate:FindFirstChild("PlayEmote")
+    
+    if playEmote and playEmote:IsA("BindableFunction") then
+        local ok = pcall(function()
+            playEmote:Invoke(emoteName)
+        end)
+        if ok then
+            notify("Emote", "Playing: " .. emoteName, "success", 2)
+            return
+        end
+    end
+    
+    -- 2. Через Animator
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if not animator then return end
+    
+    local emoteFolder = ReplicatedStorage:FindFirstChild("Emotes")
+    if not emoteFolder then 
+        notify("Emote", "Emotes folder not found!", "error", 2)
+        return 
+    end
+    
+    local emoteAnim = emoteFolder:FindFirstChild(emoteName)
+    if not emoteAnim then
+        notify("Emote", "Emote '" .. emoteName .. "' not found!", "error", 2)
+        return
+    end
+    
+    local anim = Instance.new("Animation")
+    anim.AnimationId = emoteAnim.AnimationId
+    local track = animator:LoadAnimation(anim)
+    track:Play()
+    notify("Emote", "Playing: " .. emoteName, "success", 2)
+end
+
+
+local EmoteDropdown = EmoteSec:AddDropdown({
+    Name = "Select Emote",
+    Description = "Choose an emote to play",
+    Options = emoteNames,
+    Default = "A Dare",
+    Callback = function(selected)
+        local name = selected
+        if type(selected) == "table" then for k in pairs(selected) do name = k; break end end
+        PlayEmote(name)
+    end
+})
+
+EmoteSec:AddButton({
+    Name = "Stop Emote",
+    Description = "Stops the current emote (not movement)",
+    Callback = function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then return end
+        local animator = hum:FindFirstChildOfClass("Animator")
+        if not animator then return end
+        
+        -- Останавливаем только эмоции, НЕ трогая Animate
+        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+            local anim = track.Animation
+            if anim and anim.Name ~= "Walk" and anim.Name ~= "Run" and anim.Name ~= "Idle" 
+               and anim.Name ~= "Jump" and anim.Name ~= "Fall" and anim.Name ~= "Climb" 
+               and anim.Name ~= "Sit" and anim.Name ~= "ToolNone" then
+                track:Stop()
+            end
+        end
+        notify("Emote", "Emote stopped", "info", 2)
+    end
+})
 
 -- Visuals UI
 track("NoFog", EnvSec:AddToggle({
@@ -1127,10 +1430,11 @@ track("UISnowEnabled", MiscEventSec:AddToggle({
     end
 }))
 
--- ─── UI Snow Logic (FIXED PATH) ────────────────────────────────────────────
+-- ─── UI Snow Logic (FIXED PATH + KEYTOKEN EFFECTS) ─────────────────────────
 local uiSnowFrames = {}
 local uiSnowGui = nil
 local uiSnowConnection = nil
+local keyTokensFound = {}
 
 function StartUISnow()
     StopUISnow()
@@ -1140,22 +1444,16 @@ function StartUISnow()
     local pGui = player:WaitForChild("PlayerGui")
     local coreGui = game:GetService("CoreGui")
     
-    -- 1. Ищем ReduceUI -> Main (или Frame)
     local searchParents = { coreGui, pGui }
     for _, parent in ipairs(searchParents) do
         if targetParent then break end
-        
-        -- Ищем папку ReduceUI (она может лежать прямо в ScreenGui)
         local reduceFolder = parent:FindFirstChild("ReduceUI", true) 
-        
         if reduceFolder then
-            -- Внутри ReduceUI ищем Main
             local mainObj = reduceFolder:FindFirstChild("Main")
             if mainObj and mainObj:IsA("GuiObject") then
                 targetParent = mainObj
                 break
             end
-            -- Если нет Main, ищем Frame
             local frameObj = reduceFolder:FindFirstChild("Frame")
             if frameObj and frameObj:IsA("GuiObject") then
                 targetParent = frameObj
@@ -1164,20 +1462,17 @@ function StartUISnow()
         end
     end
 
-    -- 2. Создаем контейнер
     uiSnowGui = Instance.new("Frame")
     uiSnowGui.Name = "BBMC_UISnowContainer"
     uiSnowGui.BackgroundTransparency = 1
-    uiSnowGui.Active = false -- Не блокирует мышь
+    uiSnowGui.Active = false
     uiSnowGui.ZIndex = 999
     uiSnowGui.Size = UDim2.new(1, 0, 1, 0)
     
     if targetParent then
-        -- Если нашли меню, привязываем снег к нему
-        uiSnowGui.ClipsDescendants = true -- Обрезаем снег за пределами меню
+        uiSnowGui.ClipsDescendants = true
         uiSnowGui.Parent = targetParent
     else
-        -- Если не нашли (на всякий случай), делаем на весь экран, но НЕ активным
         warn("[BBMC] ReduceUI Main not found. Snow will be fullscreen.")
         local tempGui = Instance.new("ScreenGui")
         tempGui.Name = "BBMC_UISnow"
@@ -1187,29 +1482,99 @@ function StartUISnow()
         uiSnowGui.Parent = tempGui
     end
 
-    -- 3. Создаем снежинки (текст ❄)
     uiSnowFrames = {}
-    for i = 1, 30 do
+    for i = 1, 40 do
+        local isKey = (math.random(1, 135000) <= 0.00074) -- 0,00074% шанс, что это ключ
         local snow = Instance.new("TextLabel")
-        snow.Size = UDim2.new(0, math.random(20, 40), 0, math.random(20, 40))
+        
+        if isKey then
+            snow.Size = UDim2.new(0, math.random(40, 60), 0, math.random(40, 60))
+            snow.Text = "🔑"
+            snow.TextColor3 = Color3.fromRGB(255, 215, 0) -- Золотой
+            snow.TextTransparency = 0
+            snow.TextStrokeTransparency = 0
+            snow.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+            snow.ZIndex = 1001
+            snow.BackgroundTransparency = 1
+            snow.Font = Enum.Font.GothamBold
+            snow.TextScaled = true
+            snow.Parent = uiSnowGui
+            table.insert(uiSnowFrames, snow)
+            
+            -- Добавляем пульсацию (свечение)
+            task.spawn(function()
+                while snow and snow.Parent do
+                    snow.TextTransparency = 0.3
+                    task.wait(0.3)
+                    snow.TextTransparency = 0
+                    task.wait(0.3)
+                end
+            end)
+            
+            -- Обработка клика по ключу
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, 0, 1, 0)
+            btn.BackgroundTransparency = 1
+            btn.Text = ""
+            btn.Parent = snow
+            btn.MouseButton1Click:Connect(function()
+                -- Эффект взрыва при клике
+                for j = 20, 60 do
+                    local particle = Instance.new("TextLabel")
+                    particle.Size = UDim2.new(0, 15, 0, 15)
+                    particle.Text = "✨" and "💥"
+                    particle.TextColor3 = Color3.fromRGB(255, 215, 0)
+                    particle.BackgroundTransparency = 1
+                    particle.Position = snow.Position
+                    particle.ZIndex = 1002
+                    particle.Parent = uiSnowGui
+                    
+                    local targetX = snow.Position.X.Scale + (math.random(-20, 20) / 100)
+                    local targetY = snow.Position.Y.Scale + (math.random(-20, 20) / 100)
+                    
+                    TweenService:Create(particle, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        Position = UDim2.new(targetX, 0, targetY, 0),
+                        TextTransparency = 1
+                    }):Play()
+                    
+                    task.delay(0.5, function() particle:Destroy() end)
+                end
+                
+                -- Выдаем ключ
+                local keyString
+                if #S.KeysTable > 0 then
+                    keyString = S.KeysTable[math.random(1, #S.KeysTable)]
+                else
+                    keyString = "BBMC-KEY-" .. tostring(math.random(10000, 99999)) .. "-" .. tostring(math.random(1000, 9999))
+                end
+                -- Выдаем ключ
+                local keyString = "KEY_KEYTOKENVJQRTFVJAMOB" -- ✅ Жестко заданный ключ
+                
+                if setclipboard then setclipboard(keyString) end
+                notify("Secret Key Found!", "Key: " .. keyString .. " (Copied to clipboard!)", "success", 5)
+                snow:Destroy()
+            end)
+        else
+            snow.Size = UDim2.new(0, math.random(20, 40), 0, math.random(20, 40))
+            snow.Text = "."
+            snow.TextColor3 = Color3.fromRGB(255, 255, 255)
+            snow.TextTransparency = math.random(20, 80) / 100
+            snow.Font = Enum.Font.GothamBold
+            snow.TextScaled = true
+            snow.ZIndex = 1000
+            snow.BackgroundTransparency = 1
+            snow.Parent = uiSnowGui
+            table.insert(uiSnowFrames, snow)
+        end
+        
         snow.Position = UDim2.new(math.random(0, 100) / 100, 0, math.random(-100, 0) / 100, 0)
-        snow.BackgroundTransparency = 1
-        snow.Text = "."
-        snow.Font = Enum.Font.GothamBold
-        snow.TextColor3 = Color3.fromRGB(255, 255, 255)
-        snow.TextTransparency = math.random(20, 80) / 100
-        snow.TextScaled = true
-        snow.ZIndex = 1000
-        snow.Parent = uiSnowGui
-        table.insert(uiSnowFrames, snow)
     end
 
-    -- 4. Анимация падения
     uiSnowConnection = RunService.RenderStepped:Connect(function()
         for _, snow in ipairs(uiSnowFrames) do
             if snow and snow.Parent then
                 local currentPos = snow.Position
-                local speed = 0.003
+                local speed = 0.0015 -- ✅ Медленнее (было 0.003)
                 if currentPos.Y.Scale > 1.1 then
                     snow.Position = UDim2.new(math.random(0, 100) / 100, 0, -0.1, 0)
                 else
@@ -1235,6 +1600,114 @@ function StopUISnow()
     end
     uiSnowFrames = {}
 end
+
+--[[
+-- ─── Fun Visuals UI ────────────────────────────────────────────────────────
+
+track("NightMode", FunVisualSec:AddToggle({
+    Name = "Night Mode (Visual)",
+    Description = "Makes the game look like night (client-side only)",
+    Default = false,
+    Callback = function(v) S.NightMode = v end
+}))
+
+track("CustomCrosshair", FunVisualSec:AddToggle({
+    Name = "Custom Crosshair",
+    Description = "Replaces the default crosshair with a circle",
+    Default = false,
+    Callback = function(v) 
+        S.CustomCrosshair = v
+        if customCrosshair then customCrosshair:Remove(); customCrosshair = nil end
+        if v then
+            customCrosshair = Drawing.new("Circle")
+            customCrosshair.Radius = 10
+            customCrosshair.Thickness = 2
+            customCrosshair.Color = Color3.fromRGB(0, 255, 0)
+            customCrosshair.Filled = false
+            customCrosshair.Visible = true
+        end
+    end
+}))
+
+track("Trails", FunVisualSec:AddToggle({
+    Name = "Character Trail",
+    Description = "Leaves a trail behind you (less laggy)",
+    Default = false,
+    Callback = function(v) 
+        S.Trails = v
+        if trailPart then trailPart:Destroy(); trailPart = nil end
+        if v then
+            task.spawn(function()
+                while S.Trails do
+                    local char = LocalPlayer.Character
+                    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                    if hrp then
+                        local p = Instance.new("Part")
+                        p.Size = Vector3.new(1, 1, 1)
+                        p.Transparency = 0.5
+                        p.CanCollide = false
+                        p.Anchored = true
+                        p.Material = Enum.Material.Neon
+                        p.Color = Color3.fromRGB(0, 255, 255)
+                        p.CFrame = hrp.CFrame
+                        p.Parent = workspace
+                        
+                        TweenService:Create(p, TweenInfo.new(1), {Transparency = 1}):Play()
+                        task.delay(1, function() if p then p:Destroy() end end)
+                    end
+                    task.wait(0.3) -- ✅ Реже, чтобы не лагало
+                end
+            end)
+        end
+    end
+}))
+
+local customHitSound = nil
+track("CustomSound", FunVisualSec:AddToggle({
+    Name = "Custom Hit Sound",
+    Description = "Plays a sound when toggled (experimental)",
+    Default = false,
+    Callback = function(v) 
+        S.CustomSound = v
+        if v then
+            if customHitSound then customHitSound:Destroy() end
+            customHitSound = Instance.new("Sound")
+            customHitSound.SoundId = "rbxassetid://131961136"
+            customHitSound.Volume = 1
+            customHitSound.Parent = SoundService
+            customHitSound:Play()
+            customHitSound.Ended:Connect(function()
+                if customHitSound then customHitSound:Destroy(); customHitSound = nil end
+            end)
+        else
+            if customHitSound then customHitSound:Destroy(); customHitSound = nil end
+        end
+    end
+}))
+
+-- ─── Fun Utilities UI ──────────────────────────────────────────────────────
+FunUtilSec:AddButton({
+    Name = "Teleport to Random Teammate",
+    Description = "Teleports to a random survivor",
+    Callback = function()
+        local players = Players:GetPlayers()
+        local teammates = {}
+        for _, p in ipairs(players) do
+            if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                table.insert(teammates, p)
+            end
+        end
+        if #teammates > 0 then
+            local target = teammates[math.random(1, #teammates)]
+            local hrp = target.Character:FindFirstChild("HumanoidRootPart")
+            SafeTeleport(hrp.CFrame, false)
+            notify("Fun", "Teleported to " .. target.Name, "success", 2)
+        else
+            notify("Fun", "No teammates found", "error", 2)
+        end
+    end
+})
+--]]
 
 -- ─── Misc Functions ────────────────────────────────────────────────────────
 local function QueueScript()
@@ -1329,6 +1802,14 @@ MiscServerSec:AddButton({
     end
 })
 
+MiscServerSec:AddButton({
+    Name = "Show My Stats",
+    Description = "Shows how many generators you fixed, escapes, etc.",
+    Callback = function()
+        notify("Stats", "Generators: " .. S.Stats.GeneratorsFixed .. " | Escapes: " .. S.Stats.Escapes, "info", 5)
+    end
+})
+
 local themes = {"Default", "Ocean", "Rose", "Violet", "Amber"}
 track("UITheme", MiscThemeSec:AddDropdown({
     Name = "UI Theme",
@@ -1362,13 +1843,24 @@ ConfigSec:AddButton({ Name = "Load Config", Callback = function()
     if not ok or type(decoded) ~= "table" then notify("Config", "Parse failed", "error", 3); return end
     
     for k, v in pairs(decoded) do if S[k] ~= nil then S[k] = deserializeValue(v) end end
+
+        -- ✅ Применяем сохранённый бинд меню
+    if S.MenuKey then
+        pcall(function() Window.ToggleKey = S.MenuKey end)
+        pcall(function() Library.ToggleKey = S.MenuKey end)
+        local kn = tostring(S.MenuKey):gsub("Enum.KeyCode.", "")
+        pcall(function()
+            if menuKeyLabel then
+                if menuKeyLabel.SetText then menuKeyLabel:SetText("Menu Key: " .. kn)
+                elseif menuKeyLabel.Set then menuKeyLabel:Set("Menu Key: " .. kn) end
+            end
+        end)
+    end
     
-    -- ✅ Применяем тему
     pcall(function() if Library.SetTheme then Library:SetTheme(S.UITheme) end end)
     task.wait(0.1)
     syncUIFromS()
     
-    -- ✅ ФИКС БАГА С ЦВЕТОМ
     for _, obj in ipairs(game:GetService("CoreGui"):GetDescendants()) do
         if obj:IsA("Frame") or obj:IsA("TextButton") then
             if obj.Name == "Slider" or obj.Name == "Fill" or obj.Name == "Bar" or obj.Name == "Indicator" then
@@ -1380,7 +1872,6 @@ ConfigSec:AddButton({ Name = "Load Config", Callback = function()
         end
     end
     
-    -- ✅ СНЕГ НА КАРТЕ
     if S.MapSnowEnabled then
         if not snowParticles then
             local snowPart = workspace:FindFirstChild("BBMC_SnowPart")
@@ -1414,7 +1905,6 @@ ConfigSec:AddButton({ Name = "Load Config", Callback = function()
         if oldPart then oldPart:Destroy() end
     end
     
-    -- ✅ СНЕГ В GUI
     if S.UISnowEnabled then
         StartUISnow()
     else
@@ -1439,6 +1929,8 @@ ConfigFooter:AddButton({ Name = "Unload Script", Callback = function()
     local oldPart = workspace:FindFirstChild("BBMC_SnowPart")
     if oldPart then pcall(function() oldPart:Destroy() end) end
     StopUISnow()
+    if customCrosshair then customCrosshair:Remove() end
+    if trailPart then trailPart:Destroy() end
     if renderConn then pcall(function() renderConn:Disconnect() end) end
     if autoGen_Connection then pcall(function() autoGen_Connection:Disconnect() end) end
     pcall(function() Window:Destroy() end)
@@ -1545,7 +2037,7 @@ renderConn = RunService.RenderStepped:Connect(function()
         end
     end
 
-        -- ▼ SNOW FOLLOW PLAYER ▼
+    -- ▼ SNOW FOLLOW PLAYER ▼
     if S.MapSnowEnabled then
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -1555,14 +2047,14 @@ renderConn = RunService.RenderStepped:Connect(function()
         end
     end
 
-        -- ▼ AUTO ESCAPE LOGIC ▼
+    -- ▼ AUTO ESCAPE LOGIC ▼
     if autoEscapeEnabled then
         local gameFolder = workspace:FindFirstChild("GAME")
         local timer = gameFolder and gameFolder:FindFirstChild("TIMER")
         
         if timer and timer:IsA("ValueBase") then
             local currentTime = timer.Value
-            local maxTime = 360 -- ✅ Теперь мы знаем: 6:00 AM = 360
+            local maxTime = 360
             local targetTime = maxTime - escapeTimeOffset
             
             if currentTime >= targetTime then
@@ -1574,6 +2066,21 @@ renderConn = RunService.RenderStepped:Connect(function()
                 end
             end
         end
+    end
+
+    -- ▼ FUN VISUALS ▼
+    if S.NightMode then
+        Lighting.ClockTime = 0
+        Lighting.Brightness = 0
+    else
+        if not S.FullBright then
+            Lighting.ClockTime = defaultLighting.ClockTime
+            Lighting.Brightness = defaultLighting.Brightness
+        end
+    end
+
+    if S.CustomCrosshair and customCrosshair then
+        customCrosshair.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
     end
 
     -- ▼ MINION ESP (ENNARD) ▼
@@ -1804,7 +2311,6 @@ renderConn = RunService.RenderStepped:Connect(function()
     end
 
     -- ▼ VISUALS & OPTIMIZATION LOGIC ▼
-    -- (Перенесено сюда, чтобы работало даже при выключенном ESP)
     if S.NoFog then
         if Lighting:FindFirstChild("BBMC_Fog") == nil then
             local fog = Instance.new("Atmosphere", Lighting)
@@ -1824,7 +2330,7 @@ renderConn = RunService.RenderStepped:Connect(function()
         Lighting.GlobalShadows = false
         Lighting.Ambient = Color3.fromRGB(255, 255, 255)
         Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
-    else
+    elseif not S.NightMode then
         Lighting.Brightness = defaultLighting.Brightness
         Lighting.ClockTime = defaultLighting.ClockTime
         Lighting.GlobalShadows = defaultLighting.GlobalShadows
@@ -1855,16 +2361,23 @@ renderConn = RunService.RenderStepped:Connect(function()
         for _, d in pairs(playerData) do hideAll(d) end
         return
     end
+end)
 
-    frameCounter = frameCounter + 1
+-- ─── 13. ESP Update Loop (Heartbeat) ───────────────────────────────────────
+local espConnection = RunService.Heartbeat:Connect(function()
+    if not RUNNING or not S.Enabled then return end
+    
     local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     local myPosCached = localRoot and localRoot.Position or Camera.CFrame.Position
+    
     for _, p in ipairs(Players:GetPlayers()) do
-        pcall(function() updatePlayer(p, frameCounter, myPosCached) end)
+        if p ~= LocalPlayer then
+            pcall(function() updatePlayer(p, frameCounter, myPosCached) end)
+        end
     end
 end)
 
--- ─── 13. Player events ─────────────────────────────────────────────────────
+-- ─── 14. Player events ─────────────────────────────────────────────────────
 local function onCharacter(player, character)
     createData(player)
     task.spawn(function()
@@ -1891,7 +2404,7 @@ for _, p in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerRemoving:Connect(function(p) destroyData(p) end)
 
--- ─── 14. Welcome ───────────────────────────────────────────────────────────
+-- ─── 15. Welcome ───────────────────────────────────────────────────────────
 pcall(function()
     Window:Notify({
         Title = "Bite By Morning Cheat",
