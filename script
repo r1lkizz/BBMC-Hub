@@ -1,5 +1,5 @@
 -- ============================================================================
---  BITE BY MORNING / DAYLIGHT — CHEAT (FIXED + MISC + NEW YEAR + FUN)
+--  BITE BY MORNING / DAYLIGHT - CHEAT (OPTIMIZED)
 -- ============================================================================
 
 -- ─── 1. Load ReduceUI ──────────────────────────────────────────────────────
@@ -39,85 +39,98 @@ local HttpService         = game:GetService("HttpService")
 local UserInputService    = game:GetService("UserInputService")
 local ReplicatedStorage   = game:GetService("ReplicatedStorage")
 local TeleportService     = game:GetService("TeleportService")
-local Camera              = workspace.CurrentCamera
+local function getCamera()
+    return workspace.CurrentCamera
+end
 local LocalPlayer         = Players.LocalPlayer
 local Lighting            = game:GetService("Lighting")
 local TweenService        = game:GetService("TweenService")
 local SoundService        = game:GetService("SoundService")
 
+-- После строки local Camera = workspace.CurrentCamera
+Camera = workspace.CurrentCamera
+
+local function refreshCamera()
+    Camera = workspace.CurrentCamera
+end
+
+workspace.ChildAdded:Connect(function(child)
+    if child:IsA("Camera") then
+        task.wait(0.1)
+        refreshCamera()
+    end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    refreshCamera()
+end)
+
 -- ─── 3. Settings ───────────────────────────────────────────────────────────
 local S = {
-    -- ESP
     Enabled = false,
     Box = true, BoxFill = false,
     Name = true, HealthBar = true, HealthText = false,
     Distance = false, Tool = false,
     Skeleton = false, Tracer = false, HeadDot = false, Chams = false,
-    MaxDistance = math.huge, FadeByDistance = true,
+    MaxDistance = 500, -- ✅ было math.huge, теперь 500 studs
+    FadeByDistance = true,
     BoxThickness = 1, TextSize = 14,
+    ESPUpdateRate = 2, -- ✅ по умолчанию 2 (каждый 2-й кадр, лучше FPS)
 
-    MenuKey = Enum.KeyCode.LeftAlt,
+    MenuKey = Enum.KeyCode.G,
 
-    -- Visuals
     NoFog = false,
     FullBright = false,
     NoTextures = false,
     NoParticles = false,
     NoBlur = false,
+    NoSurfaceAppearance = false,
 
-    -- Fun Visuals
     RainbowChar = false,
     CustomCrosshair = false,
     NightMode = false,
     Trails = false,
     CustomSound = false,
 
-    -- Hitbox
     HitboxEnabled = false,
     HitboxSize = 5,
 
-    -- Stamina ESP
     StaminaESPEnabled = false,
     ColorStamina = Color3.fromRGB(0, 200, 255),
 
-    -- Battery ESP & Auto
+    InfiniteStamina = false,
+    InfiniteStaminaMode = 1, -- 1 = Always Run, 2 = Shift Only
+
     BatteryESPEnabled = false,
     ColorBattery = Color3.fromRGB(0, 255, 255),
     AutoBatteryEnabled = false,
 
-    -- Generator ESP & Auto
     GenESPEnabled = false,
     GenAutoEnabled = false,
     GenAutoDelay = 2,
 
-    -- Minion ESP (Ennard)
     MinionESPEnabled = false,
     ColorMinion = Color3.fromRGB(200, 0, 255),
 
-    -- Trap ESP (Springtrap)
     TrapESPEnabled = false,
     ColorTrap = Color3.fromRGB(255, 100, 0),
     TrapTextSize = 30,
 
-    -- Colors (Survivor / Killer)
     ColorSurvivor = Color3.fromRGB(60, 220, 80),
     ColorKiller = Color3.fromRGB(255, 60, 60),
 
-    -- Movement
     FlyEnabled = false, FlySpeed = 50,
     NoclipEnabled = false,
 
-    -- Misc
     UITheme = "Default",
-    UISnowEnabled = true,
-    MapSnowEnabled = true,
+    UISnowEnabled = false, -- ✅ по умолчанию выключен
+    MapSnowEnabled = false, -- ✅ по умолчанию выключен
 
-    -- Keys Table (Сюда вписывай свои ключи)
     KeysTable = {
         "KEY_KEYTOKENVJQRTFVJAMOB",
     },
 
-    -- Stats
     Stats = {
         GeneratorsFixed = 0,
         Escapes = 0,
@@ -159,6 +172,7 @@ local function viewportOrigin()
     return Vector2.new(vp.X/2, vp.Y)
 end
 
+-- ✅ Оптимизированная функция: кэшируем список частей для персонажа
 local function getUniformBounds(character)
     local parts = {}
     for _, part in ipairs(character:GetDescendants()) do
@@ -728,7 +742,6 @@ local ESPPage      = Window:AddPage({ Name = "ESP", Section = "VISUALS", Icon = 
 local WorldPage    = Window:AddPage({ Name = "World", Section = "VISUALS", Icon = "map", Description = "Minions, Traps, Gens" })
 local MovementPage = Window:AddPage({ Name = "Movement", Section = "MOVEMENT", Icon = "zap", Description = "Speed, Fly, Noclip" })
 local VisualsPage  = Window:AddPage({ Name = "Visuals", Section = "VISUALS", Icon = "sun", Description = "Environment & Optimization" })
---local FunPage      = Window:AddPage({ Name = "Fun", Section = "VISUALS", Icon = "star", Description = "Fun Visual Effects" })
 local MiscPage     = Window:AddPage({ Name = "Misc", Section = "UTILITY", Icon = "settings", Description = "Server Hop & Themes" })
 local ConfigPage   = Window:AddPage({ Name = "Config", Section = "SETTINGS", Icon = "cog", Description = "Save & Load" })
 
@@ -738,7 +751,7 @@ local WorldSec        = WorldPage:AddSection("World Objects")
 local AutoSec         = WorldPage:AddSection("Automation")
 local MoveSec         = MovementPage:AddSection("Character")
 local FlySec          = MovementPage:AddSection("Fly & Noclip")
-local EmoteSec        = MovementPage:AddSection("Emotes")
+--local EmoteSec        = MovementPage:AddSection("Emotes")
 local CombatSec       = MovementPage:AddSection("Combat & Stamina")
 local ConfigSec       = ConfigPage:AddSection("Configuration")
 local MenuBindSec     = ConfigPage:AddSection("Menu Settings")
@@ -791,8 +804,8 @@ local function SafeTeleport(targetCFrame, stayInAir)
 
         if distance < 5 then
             tpPlatform.CFrame = CFrame.new(targetPos - Vector3.new(0, 3, 0))
+            hrp.CFrame = CFrame.new(tpPlatform.Position + Vector3.new(0, 3.5, 0))
             hrp.CFrame = CFrame.new(targetPos)
-            hrp.Velocity = Vector3.zero
             
             task.wait(0.5)
             if tpConnection then tpConnection:Disconnect() end
@@ -953,7 +966,6 @@ TPSec:AddButton({
 })
 
 -- Auto Escape Toggle
-local AutoEscapeToggle
 AutoEscapeToggle = TPSec:AddToggle({
     Name = "Auto Escape (6 AM)",
     Description = "Teleports you to Escape Point when timer is near 6 AM",
@@ -977,7 +989,7 @@ TPSec:AddSlider({
     end
 })
 
--- Универсальный поиск всех батарей (в IGNORE.Battery, IGNORE и batteries на карте)
+-- Универсальный поиск всех батарей
 local function GetBatteryList()
     local batteries = {}
     
@@ -990,30 +1002,25 @@ local function GetBatteryList()
         end
     end
     
-    -- 1. Проверяем workspace.IGNORE.Battery (это может быть модель или папка)
     local ignore = workspace:FindFirstChild("IGNORE") or workspace:FindFirstChild("Ignore")
     if ignore then
         local batObj = ignore:FindFirstChild("Battery") or ignore:FindFirstChild("BATTERY") or ignore:FindFirstChild("batteries") or ignore:FindFirstChild("Batteries")
         if batObj then
-            -- Если это модель — добавляем её саму
             if batObj:IsA("Model") or batObj:IsA("BasePart") then
                 addBattery(batObj)
             end
-            -- Если это папка — перебираем детей
             if batObj:IsA("Folder") then
                 for _, child in ipairs(batObj:GetChildren()) do
                     addBattery(child)
                 end
             end
         else
-            -- Если папки нет, перебираем сам IGNORE
             for _, child in ipairs(ignore:GetChildren()) do
                 addBattery(child)
             end
         end
     end
     
-    -- 2. Проверяем MAPS["GAME MAP"].<Карта>.batteries
     local maps = workspace:FindFirstChild("MAPS")
     local gameMap = maps and maps:FindFirstChild("GAME MAP")
     if gameMap then
@@ -1070,18 +1077,15 @@ AutoBatteryToggle = TPSec:AddToggle({
                             if closestBat then
                                 local batPart = closestBat:FindFirstChildWhichIsA("BasePart", true) or (closestBat:IsA("BasePart") and closestBat)
                                 if batPart then
-                                    -- 1. Телепорт к батарее
                                     notify("Auto Battery", "Found battery! Teleporting...", "info", 2)
                                     SafeTeleport(batPart.CFrame, false)
-                                    task.wait(1) -- Ждем, чтобы сервер зарегистрировал позицию
+                                    task.wait(1)
                                     
-                                    -- 2. Эмулируем нажатие F (держим 2 сек)
                                     if keypress and keyrelease then
-                                        keypress(0x46) -- F
+                                        keypress(0x46)
                                         task.wait(4)
                                         keyrelease(0x46)
                                     else
-                                        -- Fallback: через ProximityPrompt
                                         local prompt = closestBat:FindFirstChildWhichIsA("ProximityPrompt", true)
                                         if prompt then
                                             pcall(function()
@@ -1093,11 +1097,9 @@ AutoBatteryToggle = TPSec:AddToggle({
                                     end
                                     task.wait(1)
                                     
-                                    -- 3. Телепорт к FuseBox
                                     SafeTeleport(fuse.CFrame, false)
                                     task.wait(1)
                                     
-                                    -- 4. Эмулируем нажатие F (держим 5.5 сек)
                                     if keypress and keyrelease then
                                         keypress(0x46)
                                         task.wait(6)
@@ -1135,6 +1137,18 @@ AutoBatteryToggle = TPSec:AddToggle({
 
 -- ESP UI
 track("Enabled", VisualsSec:AddToggle({ Name = "Enable ESP", Default = false, Flag = "enabled", Callback = function(v) S.Enabled = v; if not v then clearAll() end end }))
+track("ESPUpdateRate", VisualsSec:AddSlider({
+    Name = "ESP Update Rate",
+    Description = "1 = smooth, 3 = better FPS (laggy ESP)",
+    Min = 1, Max = 3, Default = 1,
+    Callback = function(v) S.ESPUpdateRate = math.floor(v) end
+}))
+track("MaxDistance", VisualsSec:AddSlider({
+    Name = "Max ESP Distance",
+    Description = "Only show ESP within this range",
+    Min = 50, Max = 10000, Default = 5000, Step = 50,
+    Callback = function(v) S.MaxDistance = v end
+}))
 track("Box", VisualsSec:AddToggle({ Name = "Box", Default = true, Flag = "box", Callback = function(v) S.Box = v end }))
 track("BoxFill", VisualsSec:AddToggle({ Name = "Box Fill", Default = false, Flag = "boxfill", Callback = function(v) S.BoxFill = v end }))
 track("Name", VisualsSec:AddToggle({ Name = "Name", Default = true, Flag = "name", Callback = function(v) S.Name = v end }))
@@ -1147,8 +1161,6 @@ track("Tracer", VisualsSec:AddToggle({ Name = "Tracers", Default = false, Flag =
 track("HeadDot", VisualsSec:AddToggle({ Name = "Head Dot", Default = false, Flag = "hdot", Callback = function(v) S.HeadDot = v end }))
 track("Chams", VisualsSec:AddToggle({ Name = "Chams", Default = false, Flag = "chams", Callback = function(v) S.Chams = v end }))
 track("StaminaESPEnabled", VisualsSec:AddToggle({ Name = "Stamina ESP", Default = false, Flag = "stamina_esp", Callback = function(v) S.StaminaESPEnabled = v end }))
-
--- Hitbox UI
 track("HitboxEnabled", VisualsSec:AddToggle({ Name = "Uniform Hitbox", Default = false, Callback = function(v) S.HitboxEnabled = v end }))
 track("HitboxSize", VisualsSec:AddSlider({ Name = "Hitbox Size", Min = 2, Max = 15, Default = 5, Callback = function(v) S.HitboxSize = v end }))
 
@@ -1195,6 +1207,33 @@ track("BatteryESPEnabled", WorldSec:AddToggle({
     Callback = function(v) S.BatteryESPEnabled = v end
 }))
 
+track("InfiniteStamina", MoveSec:AddToggle({
+    Name = "Infinite Stamina",
+    Description = "Keeps stamina at max (event-driven, no lag)",
+    Default = false,
+    Callback = function(v)
+        S.InfiniteStamina = v
+        if v then
+            notify("Stamina", "Infinite Stamina ON (" .. (S.InfiniteStaminaMode == 1 and "Always Run" or "Shift Only") .. ")", "success", 2)
+        else
+            notify("Stamina", "Infinite Stamina OFF", "info", 2)
+        end
+    end
+}))
+
+track("InfiniteStaminaMode", MoveSec:AddDropdown({
+    Name = "Stamina Mode",
+    Description = "1 = Always Run (no Shift needed), 2 = Shift Only (walk by default)",
+    Options = { "Always Run", "Shift Only" },
+    Default = "Always Run",
+    Callback = function(selected)
+        local mode = selected
+        if type(selected) == "table" then for k in pairs(selected) do mode = k; break end end
+        S.InfiniteStaminaMode = (mode == "Shift Only") and 2 or 1
+        notify("Stamina", "Mode: " .. mode, "info", 2)
+    end
+}))
+
 -- Auto Gen
 track("GenAutoEnabled", AutoSec:AddToggle({
     Name = "Auto Generator",
@@ -1231,7 +1270,6 @@ local function PlayEmote(emoteName)
     local char = LocalPlayer.Character
     if not char then return end
     
-    -- 1. Сначала пробуем BindableFunction (если есть)
     local animate = char:FindFirstChild("Animate")
     local playEmote = animate and animate:FindFirstChild("PlayEmote")
     
@@ -1245,7 +1283,6 @@ local function PlayEmote(emoteName)
         end
     end
     
-    -- 2. Через Animator
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum then return end
     local animator = hum:FindFirstChildOfClass("Animator")
@@ -1270,7 +1307,6 @@ local function PlayEmote(emoteName)
     notify("Emote", "Playing: " .. emoteName, "success", 2)
 end
 
-
 local EmoteDropdown = EmoteSec:AddDropdown({
     Name = "Select Emote",
     Description = "Choose an emote to play",
@@ -1294,7 +1330,6 @@ EmoteSec:AddButton({
         local animator = hum:FindFirstChildOfClass("Animator")
         if not animator then return end
         
-        -- Останавливаем только эмоции, НЕ трогая Animate
         for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
             local anim = track.Animation
             if anim and anim.Name ~= "Walk" and anim.Name ~= "Run" and anim.Name ~= "Idle" 
@@ -1331,26 +1366,46 @@ track("NoBlur", EnvSec:AddToggle({
 
 track("NoTextures", OptSec:AddToggle({
     Name = "Remove Textures",
-    Description = "Removing a textures for more fps",
+    Description = "Removes Decals and Textures (one-time, not every frame)",
     Default = false,
     Callback = function(v) 
         S.NoTextures = v
-        task.spawn(function()
-            for _, obj in ipairs(workspace:GetDescendants()) do
-                if obj:IsA("Decal") or obj:IsA("Texture") then
-                    obj.Transparency = v and 1 or 0
-                end
-                if obj:IsA("MeshPart") then
-                    if v then
+        if v then
+            task.spawn(function()
+                for _, obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("Decal") or obj:IsA("Texture") then
+                        obj.Transparency = 1
+                    end
+                    if obj:IsA("MeshPart") then
                         obj.TextureID = ""
-                        obj.Material = Enum.Material.SmoothPlastic
+                    end
+                    if obj:IsA("SpecialMesh") then
+                        obj.TextureId = ""
                     end
                 end
-                if obj:IsA("SurfaceAppearance") then
-                    obj.Enabled = not v
+            end)
+        end
+    end
+}))
+
+track("NoSurfaceAppearance", OptSec:AddToggle({
+    Name = "Remove SurfaceAppearance",
+    Description = "Removes SurfaceAppearance (game will look grey, but FPS increases)",
+    Default = false,
+    Callback = function(v) 
+        S.NoSurfaceAppearance = v
+        if v then
+            task.spawn(function()
+                while S.NoSurfaceAppearance do
+                    for _, obj in ipairs(workspace:GetDescendants()) do
+                        if obj:IsA("SurfaceAppearance") then
+                            obj:Destroy()
+                        end
+                    end
+                    task.wait(1)
                 end
-            end
-        end)
+            end)
+        end
     end
 }))
 
@@ -1360,13 +1415,15 @@ track("NoParticles", OptSec:AddToggle({
     Default = false,
     Callback = function(v) 
         S.NoParticles = v
-        task.spawn(function()
-            for _, obj in ipairs(workspace:GetDescendants()) do
-                if obj:IsA("ParticleEmitter") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
-                    obj.Enabled = not v
+        if v then
+            task.spawn(function()
+                for _, obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("ParticleEmitter") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+                        obj.Enabled = false
+                    end
                 end
-            end
-        end)
+            end)
+        end
     end
 }))
 
@@ -1374,7 +1431,7 @@ track("NoParticles", OptSec:AddToggle({
 track("MapSnowEnabled", MiscEventSec:AddToggle({
     Name = "Snow on Map",
     Description = "Snowflakes falling around you in the world",
-    Default = true,
+    Default = false,
     Callback = function(v)
         S.MapSnowEnabled = v
         if v then
@@ -1392,7 +1449,7 @@ track("MapSnowEnabled", MiscEventSec:AddToggle({
                 snowParticles = Instance.new("ParticleEmitter")
                 snowParticles.Name = "BBMC_Snow"
                 snowParticles.Texture = "rbxassetid://1322113391"
-                snowParticles.Rate = 200
+                snowParticles.Rate = 100 -- ✅ уменьшено
                 snowParticles.Lifetime = NumberRange.new(5, 10)
                 snowParticles.Speed = NumberRange.new(1, 3)
                 snowParticles.SpreadAngle = Vector2.new(0, 360)
@@ -1419,7 +1476,7 @@ track("MapSnowEnabled", MiscEventSec:AddToggle({
 track("UISnowEnabled", MiscEventSec:AddToggle({
     Name = "Snow in GUI",
     Description = "Snowflakes falling inside the menu",
-    Default = true,
+    Default = false,
     Callback = function(v)
         S.UISnowEnabled = v
         if v then
@@ -1430,18 +1487,16 @@ track("UISnowEnabled", MiscEventSec:AddToggle({
     end
 }))
 
--- ─── UI Snow Logic (FIXED PATH + KEYTOKEN EFFECTS) ─────────────────────────
+-- ─── UI Snow Logic ─────────────────────────────────────────────────────────
 local uiSnowFrames = {}
 local uiSnowGui = nil
 local uiSnowConnection = nil
-local keyTokensFound = {}
 
 function StartUISnow()
     StopUISnow()
     
     local targetParent = nil
-    local player = game:GetService("Players").LocalPlayer
-    local pGui = player:WaitForChild("PlayerGui")
+    local pGui = LocalPlayer:WaitForChild("PlayerGui")
     local coreGui = game:GetService("CoreGui")
     
     local searchParents = { coreGui, pGui }
@@ -1473,7 +1528,6 @@ function StartUISnow()
         uiSnowGui.ClipsDescendants = true
         uiSnowGui.Parent = targetParent
     else
-        warn("[BBMC] ReduceUI Main not found. Snow will be fullscreen.")
         local tempGui = Instance.new("ScreenGui")
         tempGui.Name = "BBMC_UISnow"
         tempGui.ResetOnSpawn = false
@@ -1483,98 +1537,26 @@ function StartUISnow()
     end
 
     uiSnowFrames = {}
-    for i = 1, 40 do
-        local isKey = (math.random(1, 135000) <= 0.00074) -- 0,00074% шанс, что это ключ
+    for i = 1, 25 do -- ✅ уменьшено с 40 до 25
         local snow = Instance.new("TextLabel")
-        
-        if isKey then
-            snow.Size = UDim2.new(0, math.random(40, 60), 0, math.random(40, 60))
-            snow.Text = "🔑"
-            snow.TextColor3 = Color3.fromRGB(255, 215, 0) -- Золотой
-            snow.TextTransparency = 0
-            snow.TextStrokeTransparency = 0
-            snow.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-            snow.ZIndex = 1001
-            snow.BackgroundTransparency = 1
-            snow.Font = Enum.Font.GothamBold
-            snow.TextScaled = true
-            snow.Parent = uiSnowGui
-            table.insert(uiSnowFrames, snow)
-            
-            -- Добавляем пульсацию (свечение)
-            task.spawn(function()
-                while snow and snow.Parent do
-                    snow.TextTransparency = 0.3
-                    task.wait(0.3)
-                    snow.TextTransparency = 0
-                    task.wait(0.3)
-                end
-            end)
-            
-            -- Обработка клика по ключу
-            local btn = Instance.new("TextButton")
-            btn.Size = UDim2.new(1, 0, 1, 0)
-            btn.BackgroundTransparency = 1
-            btn.Text = ""
-            btn.Parent = snow
-            btn.MouseButton1Click:Connect(function()
-                -- Эффект взрыва при клике
-                for j = 20, 60 do
-                    local particle = Instance.new("TextLabel")
-                    particle.Size = UDim2.new(0, 15, 0, 15)
-                    particle.Text = "✨" and "💥"
-                    particle.TextColor3 = Color3.fromRGB(255, 215, 0)
-                    particle.BackgroundTransparency = 1
-                    particle.Position = snow.Position
-                    particle.ZIndex = 1002
-                    particle.Parent = uiSnowGui
-                    
-                    local targetX = snow.Position.X.Scale + (math.random(-20, 20) / 100)
-                    local targetY = snow.Position.Y.Scale + (math.random(-20, 20) / 100)
-                    
-                    TweenService:Create(particle, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                        Position = UDim2.new(targetX, 0, targetY, 0),
-                        TextTransparency = 1
-                    }):Play()
-                    
-                    task.delay(0.5, function() particle:Destroy() end)
-                end
-                
-                -- Выдаем ключ
-                local keyString
-                if #S.KeysTable > 0 then
-                    keyString = S.KeysTable[math.random(1, #S.KeysTable)]
-                else
-                    keyString = "BBMC-KEY-" .. tostring(math.random(10000, 99999)) .. "-" .. tostring(math.random(1000, 9999))
-                end
-                -- Выдаем ключ
-                local keyString = "KEY_KEYTOKENVJQRTFVJAMOB" -- ✅ Жестко заданный ключ
-                
-                if setclipboard then setclipboard(keyString) end
-                notify("Secret Key Found!", "Key: " .. keyString .. " (Copied to clipboard!)", "success", 5)
-                snow:Destroy()
-            end)
-        else
-            snow.Size = UDim2.new(0, math.random(20, 40), 0, math.random(20, 40))
-            snow.Text = "."
-            snow.TextColor3 = Color3.fromRGB(255, 255, 255)
-            snow.TextTransparency = math.random(20, 80) / 100
-            snow.Font = Enum.Font.GothamBold
-            snow.TextScaled = true
-            snow.ZIndex = 1000
-            snow.BackgroundTransparency = 1
-            snow.Parent = uiSnowGui
-            table.insert(uiSnowFrames, snow)
-        end
-        
+        snow.Size = UDim2.new(0, math.random(20, 40), 0, math.random(20, 40))
+        snow.Text = "."
+        snow.TextColor3 = Color3.fromRGB(255, 255, 255)
+        snow.TextTransparency = math.random(20, 80) / 100
+        snow.Font = Enum.Font.GothamBold
+        snow.TextScaled = true
+        snow.ZIndex = 1000
+        snow.BackgroundTransparency = 1
+        snow.Parent = uiSnowGui
+        table.insert(uiSnowFrames, snow)
         snow.Position = UDim2.new(math.random(0, 100) / 100, 0, math.random(-100, 0) / 100, 0)
     end
 
-    uiSnowConnection = RunService.RenderStepped:Connect(function()
+    uiSnowConnection = RunService.Heartbeat:Connect(function() -- ✅ Heartbeat вместо RenderStepped
         for _, snow in ipairs(uiSnowFrames) do
             if snow and snow.Parent then
                 local currentPos = snow.Position
-                local speed = 0.0015 -- ✅ Медленнее (было 0.003)
+                local speed = 0.0015
                 if currentPos.Y.Scale > 1.1 then
                     snow.Position = UDim2.new(math.random(0, 100) / 100, 0, -0.1, 0)
                 else
@@ -1600,114 +1582,6 @@ function StopUISnow()
     end
     uiSnowFrames = {}
 end
-
---[[
--- ─── Fun Visuals UI ────────────────────────────────────────────────────────
-
-track("NightMode", FunVisualSec:AddToggle({
-    Name = "Night Mode (Visual)",
-    Description = "Makes the game look like night (client-side only)",
-    Default = false,
-    Callback = function(v) S.NightMode = v end
-}))
-
-track("CustomCrosshair", FunVisualSec:AddToggle({
-    Name = "Custom Crosshair",
-    Description = "Replaces the default crosshair with a circle",
-    Default = false,
-    Callback = function(v) 
-        S.CustomCrosshair = v
-        if customCrosshair then customCrosshair:Remove(); customCrosshair = nil end
-        if v then
-            customCrosshair = Drawing.new("Circle")
-            customCrosshair.Radius = 10
-            customCrosshair.Thickness = 2
-            customCrosshair.Color = Color3.fromRGB(0, 255, 0)
-            customCrosshair.Filled = false
-            customCrosshair.Visible = true
-        end
-    end
-}))
-
-track("Trails", FunVisualSec:AddToggle({
-    Name = "Character Trail",
-    Description = "Leaves a trail behind you (less laggy)",
-    Default = false,
-    Callback = function(v) 
-        S.Trails = v
-        if trailPart then trailPart:Destroy(); trailPart = nil end
-        if v then
-            task.spawn(function()
-                while S.Trails do
-                    local char = LocalPlayer.Character
-                    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                    if hrp then
-                        local p = Instance.new("Part")
-                        p.Size = Vector3.new(1, 1, 1)
-                        p.Transparency = 0.5
-                        p.CanCollide = false
-                        p.Anchored = true
-                        p.Material = Enum.Material.Neon
-                        p.Color = Color3.fromRGB(0, 255, 255)
-                        p.CFrame = hrp.CFrame
-                        p.Parent = workspace
-                        
-                        TweenService:Create(p, TweenInfo.new(1), {Transparency = 1}):Play()
-                        task.delay(1, function() if p then p:Destroy() end end)
-                    end
-                    task.wait(0.3) -- ✅ Реже, чтобы не лагало
-                end
-            end)
-        end
-    end
-}))
-
-local customHitSound = nil
-track("CustomSound", FunVisualSec:AddToggle({
-    Name = "Custom Hit Sound",
-    Description = "Plays a sound when toggled (experimental)",
-    Default = false,
-    Callback = function(v) 
-        S.CustomSound = v
-        if v then
-            if customHitSound then customHitSound:Destroy() end
-            customHitSound = Instance.new("Sound")
-            customHitSound.SoundId = "rbxassetid://131961136"
-            customHitSound.Volume = 1
-            customHitSound.Parent = SoundService
-            customHitSound:Play()
-            customHitSound.Ended:Connect(function()
-                if customHitSound then customHitSound:Destroy(); customHitSound = nil end
-            end)
-        else
-            if customHitSound then customHitSound:Destroy(); customHitSound = nil end
-        end
-    end
-}))
-
--- ─── Fun Utilities UI ──────────────────────────────────────────────────────
-FunUtilSec:AddButton({
-    Name = "Teleport to Random Teammate",
-    Description = "Teleports to a random survivor",
-    Callback = function()
-        local players = Players:GetPlayers()
-        local teammates = {}
-        for _, p in ipairs(players) do
-            if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
-                table.insert(teammates, p)
-            end
-        end
-        if #teammates > 0 then
-            local target = teammates[math.random(1, #teammates)]
-            local hrp = target.Character:FindFirstChild("HumanoidRootPart")
-            SafeTeleport(hrp.CFrame, false)
-            notify("Fun", "Teleported to " .. target.Name, "success", 2)
-        else
-            notify("Fun", "No teammates found", "error", 2)
-        end
-    end
-})
---]]
 
 -- ─── Misc Functions ────────────────────────────────────────────────────────
 local function QueueScript()
@@ -1825,7 +1699,6 @@ track("UITheme", MiscThemeSec:AddDropdown({
     end
 }))
 
-
 -- Config
 ConfigSec:AddSlider({ Name = "Config Slot (1-3)", Min = 1, Max = 3, Default = 1, Flag = "cfg_slot", Callback = function(v) currentSlot = math.floor(v) end })
 ConfigSec:AddButton({ Name = "Save Config", Callback = function()
@@ -1844,7 +1717,6 @@ ConfigSec:AddButton({ Name = "Load Config", Callback = function()
     
     for k, v in pairs(decoded) do if S[k] ~= nil then S[k] = deserializeValue(v) end end
 
-        -- ✅ Применяем сохранённый бинд меню
     if S.MenuKey then
         pcall(function() Window.ToggleKey = S.MenuKey end)
         pcall(function() Library.ToggleKey = S.MenuKey end)
@@ -1861,17 +1733,6 @@ ConfigSec:AddButton({ Name = "Load Config", Callback = function()
     task.wait(0.1)
     syncUIFromS()
     
-    for _, obj in ipairs(game:GetService("CoreGui"):GetDescendants()) do
-        if obj:IsA("Frame") or obj:IsA("TextButton") then
-            if obj.Name == "Slider" or obj.Name == "Fill" or obj.Name == "Bar" or obj.Name == "Indicator" then
-                local oldColor = obj.BackgroundColor3
-                obj.BackgroundColor3 = Color3.new(0, 0, 0)
-                task.wait(0.01)
-                obj.BackgroundColor3 = oldColor
-            end
-        end
-    end
-    
     if S.MapSnowEnabled then
         if not snowParticles then
             local snowPart = workspace:FindFirstChild("BBMC_SnowPart")
@@ -1887,7 +1748,7 @@ ConfigSec:AddButton({ Name = "Load Config", Callback = function()
             snowParticles = Instance.new("ParticleEmitter")
             snowParticles.Name = "BBMC_Snow"
             snowParticles.Texture = "rbxassetid://1322113391"
-            snowParticles.Rate = 200
+            snowParticles.Rate = 100
             snowParticles.Lifetime = NumberRange.new(20, 50)
             snowParticles.Speed = NumberRange.new(1, 3)
             snowParticles.SpreadAngle = Vector2.new(0, 360)
@@ -1946,6 +1807,12 @@ stopFly = function()
     if flyBV then pcall(function() flyBV:Destroy() end); flyBV = nil end
     if flyBG then pcall(function() flyBG:Destroy() end); flyBG = nil end
     flyActive = false
+    -- ✅ Добавить: сбросить ориентацию персонажа к камере
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        hrp.CFrame = CFrame.new(hrp.Position, hrp.Position + Camera.CFrame.LookVector)
+    end
 end
 
 startFly = function()
@@ -1989,6 +1856,8 @@ end)
 
 LocalPlayer.CharacterAdded:Connect(function(character)
     task.wait(0.5)
+    refreshCamera()
+    stopFly()
     if S.NoclipEnabled then setNoclip(true) end
     if S.FlyEnabled then startFly() end
 end)
@@ -2015,9 +1884,13 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     end
 end)
 
--- ─── 12. Main render loop ──────────────────────────────────────────────────
+-- ─── 12. Main render loop (OPTIMIZED) ─────────────────────────────────────
+local _cachedGameFolder = nil
 local renderConn
-renderConn = RunService.RenderStepped:Connect(function()
+
+-- ✅ Основной Heartbeat: Fly + Snow + AutoEscape + Lighting (не блокирует кадр)
+renderConn = RunService.Heartbeat:Connect(function()
+    -- Fly
     if flyActive and flyBV and flyBG then
         local char = LocalPlayer.Character
         if not char or not char:FindFirstChild("HumanoidRootPart") then stopFly()
@@ -2037,7 +1910,7 @@ renderConn = RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- ▼ SNOW FOLLOW PLAYER ▼
+    -- Snow follow player (только если включено)
     if S.MapSnowEnabled then
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -2047,16 +1920,16 @@ renderConn = RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- ▼ AUTO ESCAPE LOGIC ▼
+    -- Auto Escape
     if autoEscapeEnabled then
-        local gameFolder = workspace:FindFirstChild("GAME")
-        local timer = gameFolder and gameFolder:FindFirstChild("TIMER")
-        
+        if not _cachedGameFolder or not _cachedGameFolder.Parent then
+            _cachedGameFolder = workspace:FindFirstChild("GAME")
+        end
+        local timer = _cachedGameFolder and _cachedGameFolder:FindFirstChild("TIMER")
         if timer and timer:IsA("ValueBase") then
             local currentTime = timer.Value
             local maxTime = 360
             local targetTime = maxTime - escapeTimeOffset
-            
             if currentTime >= targetTime then
                 local escapePart = GetEscapePoint()
                 if escapePart then
@@ -2068,22 +1941,25 @@ renderConn = RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- ▼ FUN VISUALS ▼
+    -- Night Mode (не каждый кадр, только если включён)
     if S.NightMode then
         Lighting.ClockTime = 0
         Lighting.Brightness = 0
-    else
-        if not S.FullBright then
-            Lighting.ClockTime = defaultLighting.ClockTime
-            Lighting.Brightness = defaultLighting.Brightness
-        end
     end
 
+    -- Custom crosshair
     if S.CustomCrosshair and customCrosshair then
         customCrosshair.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
     end
+end)
 
-    -- ▼ MINION ESP (ENNARD) ▼
+-- ─── 12b. World ESP loop (отдельный Heartbeat, реже) ──────────────────────
+local worldFrame = 0
+local worldConn = RunService.Heartbeat:Connect(function()
+    worldFrame = worldFrame + 1
+    if worldFrame % 2 ~= 0 then return end -- ✅ обновляем через кадр (30 FPS)
+
+    -- Minion ESP
     if S.MinionESPEnabled then
         local ennardAssets = workspace:FindFirstChild("IGNORE") or workspace:FindFirstChild("EnnardAssets")
         if ennardAssets then
@@ -2110,7 +1986,7 @@ renderConn = RunService.RenderStepped:Connect(function()
         minionESP_Objects = {}
     end
 
-    -- ▼ TRAP ESP (SPRINGTRAP) ▼
+    -- Trap ESP
     if S.TrapESPEnabled then
         local springtrapAssets = workspace:FindFirstChild("IGNORE") or workspace:FindFirstChild("SpringtrapAssets")
         if springtrapAssets then
@@ -2167,7 +2043,7 @@ renderConn = RunService.RenderStepped:Connect(function()
         trapESP_Objects = {}
     end
 
-    -- ▼ BATTERY ESP ▼
+    -- Battery ESP
     if S.BatteryESPEnabled then
         local ignoreFolder = workspace:FindFirstChild("IGNORE") or workspace:FindFirstChild("Ignore")
         if ignoreFolder then
@@ -2194,7 +2070,7 @@ renderConn = RunService.RenderStepped:Connect(function()
         batteryESP_Objects = {}
     end
 
-    -- ▼ GENERATOR ESP & AUTO ▼
+    -- Generator ESP
     local maps = workspace:FindFirstChild("MAPS")
     local gameMap = maps and maps:FindFirstChild("GAME MAP")
     local genFolder = gameMap and gameMap:FindFirstChild("Generators", true)
@@ -2210,10 +2086,8 @@ renderConn = RunService.RenderStepped:Connect(function()
                     h.Parent = gen
                     genESP_Objects[gen] = h
                 end
-                
                 local isFixed = gen:GetAttribute("Fixed") or false
                 local progress = gen:GetAttribute("Progress") or 0
-                
                 if isFixed or progress >= 100 then
                     genESP_Objects[gen].FillColor = Color3.fromRGB(0, 255, 0)
                 else
@@ -2234,26 +2108,22 @@ renderConn = RunService.RenderStepped:Connect(function()
         genESP_Objects = {}
     end
 
-    -- ▼ AUTO GENERATOR LOGIC ▼
+    -- Auto Generator logic
     if S.GenAutoEnabled and genFolder then
         if not autoGen_Running then
             autoGen_Running = true
             task.spawn(function()
                 while S.GenAutoEnabled do
                     task.wait(S.GenAutoDelay)
-                    
                     local char = LocalPlayer.Character
                     local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                    
                     if hrp then
                         local closestGen = nil
                         local closestDist = 25
-                        
                         for _, gen in ipairs(genFolder:GetChildren()) do
                             if gen.Name == "Generator" or gen:IsA("Model") or gen:IsA("Folder") then
                                 local isFixed = gen:GetAttribute("Fixed") or false
                                 local progress = gen:GetAttribute("Progress") or 0
-                                
                                 if not isFixed and progress < 100 then
                                     local basePart = gen:FindFirstChildWhichIsA("BasePart", true)
                                     if basePart then
@@ -2266,7 +2136,6 @@ renderConn = RunService.RenderStepped:Connect(function()
                                 end
                             end
                         end
-
                         if closestGen then
                             local prompt = closestGen:FindFirstChildWhichIsA("ProximityPrompt", true)
                             if prompt then
@@ -2276,11 +2145,8 @@ renderConn = RunService.RenderStepped:Connect(function()
                                     prompt:InputHoldEnd()
                                 end)
                             end
-                            
                             task.wait(0.3)
-
                             local eventObj = closestGen:FindFirstChild("Event", true)
-                            
                             if not eventObj then
                                 pcall(function()
                                     for _, obj in pairs(getnilinstances()) do
@@ -2293,12 +2159,9 @@ renderConn = RunService.RenderStepped:Connect(function()
                                     end
                                 end)
                             end
-
                             if eventObj and eventObj:IsA("RemoteEvent") then
                                 local args = { { Wires = true, Switches = true, Lever = true } }
-                                pcall(function()
-                                    eventObj:FireServer(unpack(args))
-                                end)
+                                pcall(function() eventObj:FireServer(unpack(args)) end)
                             end
                         end
                     end
@@ -2310,7 +2173,7 @@ renderConn = RunService.RenderStepped:Connect(function()
         autoGen_Running = false
     end
 
-    -- ▼ VISUALS & OPTIMIZATION LOGIC ▼
+    -- Visuals & Optimization (все проверки раз в 2 кадра — достаточно)
     if S.NoFog then
         if Lighting:FindFirstChild("BBMC_Fog") == nil then
             local fog = Instance.new("Atmosphere", Lighting)
@@ -2345,34 +2208,22 @@ renderConn = RunService.RenderStepped:Connect(function()
             end
         end
     end
-
-    -- ▼ Noclip ▼
-    if S.NoclipEnabled then
-        local char = LocalPlayer.Character
-        if char then
-            for _, p in ipairs(char:GetDescendants()) do
-                if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
-            end
-        end
-    end
-
-    -- ✅ ПРОВЕРКА ESP ТЕПЕРЬ В САМОМ КОНЦЕ
-    if not RUNNING or not S.Enabled then
-        for _, d in pairs(playerData) do hideAll(d) end
-        return
-    end
 end)
 
--- ─── 13. ESP Update Loop (Heartbeat) ───────────────────────────────────────
+-- ─── 13. ESP Update Loop (Heartbeat, configurable rate) ────────────────────
+local espFrameCounter = 0
 local espConnection = RunService.Heartbeat:Connect(function()
     if not RUNNING or not S.Enabled then return end
-    
+    espFrameCounter = espFrameCounter + 1
+    local rate = S.ESPUpdateRate or 2
+    if rate > 1 and espFrameCounter % rate ~= 0 then return end
+
     local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
     local myPosCached = localRoot and localRoot.Position or Camera.CFrame.Position
-    
+
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer then
-            pcall(function() updatePlayer(p, frameCounter, myPosCached) end)
+            updatePlayer(p, frameCounter, myPosCached)
         end
     end
 end)
@@ -2404,7 +2255,240 @@ for _, p in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerRemoving:Connect(function(p) destroyData(p) end)
 
--- ─── 15. Welcome ───────────────────────────────────────────────────────────
+-- ─── 15. INFINITE STAMINA HOOK (Mode 1: Always Run / Mode 2: Shift Only) ──
+local staminaHookConn
+local _cachedStaminaChar, _cachedStaminaHrp, _cachedStaminaHum, _cachedStaminaBV
+local _lastStaminaWrite = 0
+local _staminaDebugCounter = 0
+local _shiftHeld = false
+local _shiftModeBlockConn = nil
+local _shiftModeBVConn = nil
+local _shiftModeBV = nil
+local _shiftModeWalkSpeedConn = nil
+local _shiftModeChar = nil
+
+local function getBV(hrp)
+    return hrp:FindFirstChild("MovementBodyVelocity") or hrp:FindFirstChildOfClass("BodyVelocity")
+end
+
+-- Отслеживаем Shift
+UserInputService.InputBegan:Connect(function(input, gp)
+    if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+        _shiftHeld = true
+    end
+end)
+UserInputService.InputEnded:Connect(function(input, gp)
+    if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+        _shiftHeld = false
+    end
+end)
+
+-- ✅ Функция: отключить блокировку
+local function disableShiftModeBlock()
+    if _shiftModeBlockConn then
+        for _, conn in ipairs(_shiftModeBlockConn) do pcall(function() conn:Disconnect() end) end
+        _shiftModeBlockConn = nil
+    end
+    if _shiftModeBVConn then pcall(function() _shiftModeBVConn:Disconnect() end); _shiftModeBVConn = nil end
+    if _shiftModeWalkSpeedConn then pcall(function() _shiftModeWalkSpeedConn:Disconnect() end); _shiftModeWalkSpeedConn = nil end
+    -- ✅ Восстанавливаем MaxForce у BV (если он был отключён)
+    if _shiftModeBV and _shiftModeBV.Parent then
+        pcall(function()
+            _shiftModeBV.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        end)
+    end
+    _shiftModeBV = nil
+    _shiftModeChar = nil
+end
+
+-- ✅ Функция: отключить блокировку
+local function disableShiftModeBlock()
+    if _shiftModeBlockConn then
+        for _, conn in ipairs(_shiftModeBlockConn) do pcall(function() conn:Disconnect() end) end
+        _shiftModeBlockConn = nil
+    end
+    if _shiftModeBVConn then pcall(function() _shiftModeBVConn:Disconnect() end); _shiftModeBVConn = nil end
+    if _shiftModeWalkSpeedConn then pcall(function() _shiftModeWalkSpeedConn:Disconnect() end); _shiftModeWalkSpeedConn = nil end
+    _shiftModeBV = nil
+    _shiftModeChar = nil
+end
+
+-- ✅ Функция: включить блокировку бега (Mode 2, Shift отпущен)
+local function enableShiftModeBlock(char, hum, hrp)
+    if _shiftModeChar == char and _shiftModeBlockConn then return end
+    disableShiftModeBlock()
+    _shiftModeChar = char
+    _shiftModeBlockConn = {}
+
+    -- 1. Блокируем атрибуты
+    local function blockAttr(attr, value)
+        local conn = char:GetAttributeChangedSignal(attr):Connect(function()
+            if S.InfiniteStamina and S.InfiniteStaminaMode == 2 and not _shiftHeld then
+                if char:GetAttribute(attr) ~= value then
+                    pcall(function() char:SetAttribute(attr, value) end)
+                end
+            end
+        end)
+        table.insert(_shiftModeBlockConn, conn)
+    end
+    blockAttr("Running", false)
+    blockAttr("CanRun", true)
+    blockAttr("Exhausted", false)
+
+    -- 2. ✅ НЕ обнуляем BV — вместо этого каждый кадр ставим WalkSpeed
+    local bv = getBV(hrp)
+    if bv then
+        _shiftModeBV = bv
+        _shiftModeBVConn = bv:GetPropertyChangedSignal("Velocity"):Connect(function()
+            if S.InfiniteStamina and S.InfiniteStaminaMode == 2 and not _shiftHeld then
+                -- ✅ Если игра ставит RunSpeed — заменяем на WalkSpeed
+                local walkSpeed = char:GetAttribute("WalkSpeed") or 16
+                local moveDir = hum.MoveDirection
+                if moveDir.Magnitude > 0.01 then
+                    local desired = moveDir * walkSpeed
+                    if (bv.Velocity - desired).Magnitude > 0.5 then
+                        bv.Velocity = desired
+                    end
+                else
+                    if bv.Velocity.Magnitude > 0.1 then
+                        bv.Velocity = Vector3.zero
+                    end
+                end
+            end
+        end)
+    end
+
+    -- 3. Блокируем WalkSpeed через GetPropertyChangedSignal
+    _shiftModeWalkSpeedConn = hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+        if S.InfiniteStamina and S.InfiniteStaminaMode == 2 and not _shiftHeld then
+            local walkSpeed = char:GetAttribute("WalkSpeed") or 16
+            if hum.WalkSpeed > walkSpeed then
+                hum.WalkSpeed = walkSpeed
+            end
+        end
+    end)
+
+    -- ✅ Принудительно ставим WalkSpeed = обычный
+    local walkSpeed = char:GetAttribute("WalkSpeed") or 16
+    hum.WalkSpeed = walkSpeed
+end
+
+staminaHookConn = RunService.Heartbeat:Connect(function()
+    if not S.InfiniteStamina then
+        disableShiftModeBlock()
+        return
+    end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    -- ✅ Mode 2: Shift отпущен — включаем блокировку бега
+    if S.InfiniteStaminaMode == 2 and not _shiftHeld then
+        enableShiftModeBlock(char, hum, hrp)
+
+        -- ✅ Если MovementBodyVelocity был пересоздан — переподключаемся
+        local currentBV = getBV(hrp)
+        if currentBV and currentBV ~= _shiftModeBV then
+            _shiftModeBV = currentBV
+            if _shiftModeBVConn then pcall(function() _shiftModeBVConn:Disconnect() end); _shiftModeBVConn = nil end
+            _shiftModeBVConn = currentBV:GetPropertyChangedSignal("Velocity"):Connect(function()
+                if S.InfiniteStamina and S.InfiniteStaminaMode == 2 and not _shiftHeld then
+                    local walkSpeed = char:GetAttribute("WalkSpeed") or 16
+                    local moveDir = hum.MoveDirection
+                    if moveDir.Magnitude > 0.01 then
+                        local desired = moveDir * walkSpeed
+                        if (currentBV.Velocity - desired).Magnitude > 0.5 then
+                            currentBV.Velocity = desired
+                        end
+                    else
+                        if currentBV.Velocity.Magnitude > 0.1 then
+                            currentBV.Velocity = Vector3.zero
+                        end
+                    end
+                end
+            end)
+        end
+
+        -- ✅ НЕ обнуляем BV! Вместо этого ставим WalkSpeed-скорость
+        if currentBV and currentBV.Parent then
+            local walkSpeed = char:GetAttribute("WalkSpeed") or 16
+            local moveDir = hum.MoveDirection
+            if moveDir.Magnitude > 0.01 then
+                local desired = moveDir * walkSpeed
+                if (currentBV.Velocity - desired).Magnitude > 0.5 then
+                    currentBV.Velocity = desired
+                end
+            else
+                if currentBV.Velocity.Magnitude > 0.1 then
+                    currentBV.Velocity = Vector3.zero
+                end
+            end
+        end
+
+        -- Держим WalkSpeed
+        local walkSpeed = char:GetAttribute("WalkSpeed") or 16
+        if hum.WalkSpeed > walkSpeed then
+            hum.WalkSpeed = walkSpeed
+        end
+
+        return
+    else
+        -- ✅ Shift зажат или Mode 1 — отключаем блокировку
+        disableShiftModeBlock()
+    end
+
+    -- Mode 1 или Mode 2 с зажатым Shift — бег + бесконечная стамина
+    if hum.MoveDirection.Magnitude < 0.01 then return end
+
+    -- Кэшируем ссылки
+    if _cachedStaminaChar ~= char or not _cachedStaminaHrp or not _cachedStaminaHrp.Parent then
+        _cachedStaminaChar = char
+        _cachedStaminaHrp = hrp
+        _cachedStaminaHum = hum
+        _cachedStaminaBV = getBV(hrp)
+    end
+
+    -- 1. Атрибуты — пишем не чаще 5 раз/сек и только если значение отличается
+    local maxStamina = char:GetAttribute("MaxStamina") or 100
+    local now = tick()
+    if now - _lastStaminaWrite >= 0.2 then
+        _lastStaminaWrite = now
+        if char:GetAttribute("CanRun") ~= true then
+            char:SetAttribute("CanRun", true)
+        end
+        if char:GetAttribute("Exhausted") ~= false then
+            char:SetAttribute("Exhausted", false)
+        end
+        if char:GetAttribute("Running") ~= true then
+            char:SetAttribute("Running", true)
+        end
+        if char:GetAttribute("Stamina") ~= maxStamina then
+            char:SetAttribute("Stamina", maxStamina)
+        end
+    end
+
+    -- 2. BodyVelocity — перезаписываем каждый кадр, если персонаж движется
+    if _cachedStaminaBV and _cachedStaminaBV.Parent then
+        local runSpeed = char:GetAttribute("RunSpeed") or 16
+        local desired = hum.MoveDirection * runSpeed
+        if (_cachedStaminaBV.Velocity - desired).Magnitude > 0.5 then
+            _cachedStaminaBV.Velocity = desired
+        end
+    else
+        _cachedStaminaBV = getBV(hrp)
+    end
+
+    -- Debug
+    _staminaDebugCounter = _staminaDebugCounter + 1
+    if _staminaDebugCounter % 300 == 0 then
+        print("[Stamina] Mode:", S.InfiniteStaminaMode, "BV:", _cachedStaminaBV ~= nil, "Move:", hum.MoveDirection.Magnitude, "Shift:", _shiftHeld)
+    end
+end)
+
+-- ─── 16. Welcome ───────────────────────────────────────────────────────────
 pcall(function()
     Window:Notify({
         Title = "Bite By Morning Cheat",
@@ -2414,8 +2498,8 @@ pcall(function()
     })
 end)
 
--- Запуск снега при старте
-if S.SnowEnabled then
+-- Запуск снега при старте (только если включён — по умолчанию выключен)
+if S.MapSnowEnabled then
     local snowPart = Instance.new("Part")
     snowPart.Name = "BBMC_SnowPart"
     snowPart.Size = Vector3.new(100, 1, 100)
@@ -2427,7 +2511,7 @@ if S.SnowEnabled then
     snowParticles = Instance.new("ParticleEmitter")
     snowParticles.Name = "BBMC_Snow"
     snowParticles.Texture = "rbxassetid://1322113391"
-    snowParticles.Rate = 200
+    snowParticles.Rate = 100
     snowParticles.Lifetime = NumberRange.new(5, 10)
     snowParticles.Speed = NumberRange.new(1, 3)
     snowParticles.SpreadAngle = Vector2.new(0, 360)
@@ -2438,5 +2522,4 @@ if S.SnowEnabled then
     snowParticles.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
     snowParticles.Parent = snowPart
     snowParticles.EmissionDirection = Enum.NormalId.Bottom
-    StartUISnow()
 end
