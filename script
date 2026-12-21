@@ -1515,6 +1515,37 @@ local function HopToServer(filterFunc)
     end
     notify("Misc", "No suitable servers found.", "error", 3)
 end
+local jobIdInput = ""
+MiscServerSec:AddInput({
+    Name = "Job ID",
+    Description = "Paste the server Job ID here",
+    Placeholder = "e.g. 12345678-abcd-...",
+    Default = "",
+    Flag = "job_id",
+    Callback = function(v)
+        jobIdInput = tostring(v or ""):gsub("%s+", "")
+    end
+})
+
+MiscServerSec:AddButton({
+    Name = "Join by Job ID",
+    Description = "Teleport to server by Job ID",
+    Callback = function()
+        if not jobIdInput or jobIdInput == "" then
+            notify("Misc", "Enter a Job ID first!", "warn", 3)
+            return
+        end
+        notify("Misc", "Joining server by Job ID...", "info", 3)
+        task.wait(0.5)
+        QueueScript()
+        local ok, err = pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, jobIdInput, LocalPlayer)
+        end)
+        if not ok then
+            notify("Misc", "Teleport failed: " .. tostring(err), "error", 5)
+        end
+    end
+})
 
 MiscServerSec:AddButton({ Name = "Rejoin", Callback = function()
     notify("Misc", "Rejoining...", "info", 3); task.wait(0.5); QueueScript()
