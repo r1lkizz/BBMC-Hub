@@ -2423,7 +2423,7 @@ if not _welcomed then
 end
 
 -- ─── VERSION CHECK (каждые 30 сек) ─────────────────────────────────────────
-local SCRIPT_VERSION = "1.4.7"
+local SCRIPT_VERSION = "1.4.8"
 
 local function checkVersion()
     local ok, remote = pcall(function()
