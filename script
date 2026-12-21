@@ -80,6 +80,9 @@ task.spawn(function()
         sendWebhook("⏱️ Usage Time", string.format("Player has been using the script for **%d min %d sec**.", mins, secs), 0xFFAA00)
     end
 end)
+
+
+
 -- ─── 1. Load ReduceUI ──────────────────────────────────────────────────────
 local okLib, Library = pcall(function()
     local lib = loadstring(game:HttpGet(
