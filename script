@@ -238,6 +238,9 @@ local snowParticles = nil
 local customCrosshair = nil
 local trailPart = nil
 local _soapConn = nil
+_teleportInProgress = false
+_roundStartIgnore = 0 -- ✅ игнор после старта раунда / лобби
+_lobbyIgnore = 0      -- ✅ игнор после возврата в лобби
 
 local defaultLighting = {
     Brightness = Lighting.Brightness,
@@ -253,11 +256,31 @@ local startFly, stopFly, setNoclip
 local _lightingConns = nil
 local _lightingMode = "default"
 local _lightingApplying = false
+local _lightingAtmoBackup = nil
+local _lightingFogBackup = nil
 
 local function applyLighting()
     if _lightingApplying then return end
     _lightingApplying = true
+
+    -- ✅ Фикс: Atmosphere / BBMC_Fog перекрывают FullBright
+    local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
     if _lightingMode == "fullbright" then
+        if atmo then
+            if not _lightingAtmoBackup then
+                _lightingAtmoBackup = { Density = atmo.Density, Haze = atmo.Haze, Offset = atmo.Offset, Glare = atmo.Glare }
+            end
+            atmo.Density = 0
+            atmo.Haze = 0
+            atmo.Offset = 0
+            atmo.Glare = 0
+        end
+        local fog = Lighting:FindFirstChild("BBMC_Fog")
+        if fog then
+            fog.Density = 0
+            fog.Haze = 0
+        end
+
         Lighting.Bloom.Enabled = false
         Lighting.Brightness = 2
         Lighting.ClockTime = 12
@@ -265,9 +288,23 @@ local function applyLighting()
         Lighting.Ambient = Color3.fromRGB(255, 255, 255)
         Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
     elseif _lightingMode == "night" then
+        if atmo then
+            if not _lightingAtmoBackup then
+                _lightingAtmoBackup = { Density = atmo.Density, Haze = atmo.Haze, Offset = atmo.Offset, Glare = atmo.Glare }
+            end
+            atmo.Density = 0.5
+        end
         Lighting.ClockTime = 0
         Lighting.Brightness = 0
     else
+        -- default — восстанавливаем Atmosphere
+        if atmo and _lightingAtmoBackup then
+            atmo.Density = _lightingAtmoBackup.Density
+            atmo.Haze = _lightingAtmoBackup.Haze
+            atmo.Offset = _lightingAtmoBackup.Offset
+            atmo.Glare = _lightingAtmoBackup.Glare
+            _lightingAtmoBackup = nil
+        end
         Lighting.Bloom.Enabled = true
         Lighting.Brightness = defaultLighting.Brightness
         Lighting.ClockTime = defaultLighting.ClockTime
@@ -285,6 +322,8 @@ local function setLightingMode(mode)
 end
 
 local function bindLightingSignals()
+
+    
     if _lightingConns then
         for _, c in ipairs(_lightingConns) do pcall(function() c:Disconnect() end) end
     end
@@ -293,6 +332,11 @@ local function bindLightingSignals()
         if _lightingMode == "default" then return end
         if _lightingApplying then return end
         applyLighting()
+    end
+    local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+    if atmo then
+        table.insert(_lightingConns, atmo:GetPropertyChangedSignal("Density"):Connect(onChanged))
+        table.insert(_lightingConns, atmo:GetPropertyChangedSignal("Haze"):Connect(onChanged))
     end
     for _, prop in ipairs({ "Brightness", "ClockTime", "Ambient", "OutdoorAmbient", "GlobalShadows" }) do
         local sig = Lighting:GetPropertyChangedSignal(prop)
@@ -916,6 +960,7 @@ local tpConnection = nil
 local tpPlatform = nil
 
 local function SafeTeleport(targetCFrame, stayInAir)
+    _teleportInProgress = true
     local char = LocalPlayer.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
@@ -953,6 +998,7 @@ local function SafeTeleport(targetCFrame, stayInAir)
             hrp.CFrame = CFrame.new(targetPos)
             task.wait(0.5)
             if tpConnection then tpConnection:Disconnect() end
+            _teleportInProgress = false
 
             if stayInAir then
                 notify("Teleport", "You are now standing on a big platform", "success", 2)
@@ -1564,9 +1610,17 @@ MiscServerSec:AddButton({ Name = "Join Full Server", Callback = function()
     HopToServer(function(playing, maxPlayers) return playing >= (maxPlayers - 3) and playing < maxPlayers end)
 end })
 
-MiscServerSec:AddButton({ Name = "Show My Stats", Callback = function()
-    notify("Stats", "Generators: " .. S.Stats.GeneratorsFixed .. " | Escapes: " .. S.Stats.Escapes, "info", 5)
-end })
+MiscServerSec:AddButton({
+    Name = "Show Job ID",
+    Description = "Shows current server Job ID (copy to clipboard)",
+    Callback = function()
+        local jid = game.JobId
+        if jid == "" then jid = "Studio (no Job ID)" end
+        pcall(function() setclipboard(jid) end)
+        notify("Job ID", "Copied: " .. jid, "success", 5)
+    end
+})
+
 
 local themes = {"Default", "Ocean", "Rose", "Violet", "Amber"}
 track("UITheme", MiscThemeSec:AddDropdown({
@@ -2483,3 +2537,136 @@ if S.MapSnowEnabled then
     snowParticles.Parent = snowPart
     snowParticles.EmissionDirection = Enum.NormalId.Bottom
 end
+
+-- ─── ANTI-CHEAT ALERT (v1.4.9) ─────────────────────────────────────────────
+local _acLastPos = nil
+local _acAlertLast = 0
+local _acIgnoreUntil = 0
+
+-- ✅ Отслеживаем смену раунда / лобби
+local _lastInLobby = false
+local function checkGameState()
+    local maps = workspace:FindFirstChild("MAPS")
+    local gameMap = maps and maps:FindFirstChild("GAME MAP")
+    local inGame = gameMap ~= nil
+
+    -- Если перешли из лобби в игру или наоборот — игнор 5 сек
+    if inGame ~= _lastInLobby then
+        _lastInLobby = inGame
+        _acIgnoreUntil = tick() + 5
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    checkGameState()
+
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then _acLastPos = nil; return end
+
+    local now = tick()
+    if now < _acIgnoreUntil then
+        _acLastPos = hrp.Position
+        return
+    end
+
+    -- ✅ Если персонаж в воздухе — не античит
+    local st = hum:GetState()
+    if st == Enum.HumanoidStateType.Jumping
+       or st == Enum.HumanoidStateType.Freefall
+       or st == Enum.HumanoidStateType.FallingDown
+       or st == Enum.HumanoidStateType.Landed then
+        _acLastPos = hrp.Position
+        return
+    end
+
+    if _acLastPos then
+        local moved = (hrp.Position - _acLastPos).Magnitude
+        if moved > 25 and moved < 500 then
+            if not _teleportInProgress then
+                print("[AC] moved:", math.floor(moved), "studs")
+                if now - _acAlertLast > 5 then
+                    _acAlertLast = now
+                    _acIgnoreUntil = now + 2
+                    pcall(function()
+                        Window:Notify({
+                            Title = "⚠️ ANTI-CHEAT DETECTED",
+                            Text = "Game teleported you back (anticheat). Move carefully.",
+                            Type = "warn",
+                            Duration = 10,
+                        })
+                    end)
+                end
+            end
+        end
+    end
+
+    _acLastPos = hrp.Position
+end)
+
+-- ─── MODERATOR ALERT (v1.4.9) ──────────────────────────────────────────────
+local MOD_NAMES = {
+    ["TravveI"] = true,
+    ["GrindC1"] = true,
+    ["DeathMM2MODDED"] = true,
+--    ["r1lkizz"] = true, -- ✅ для теста
+}
+
+local _modAlertEnabled = false
+local _modAlertLast = 0
+
+-- Тумблер
+track("ModeratorAlert", MiscEventSec:AddToggle({
+    Name = "Moderator Alert",
+    Description = "Notify if a moderator (from MOD_NAMES) is on the server",
+    Default = false,
+    Callback = function(v)
+        _modAlertEnabled = v
+        if v then notify("Moderator Alert", "Enabled", "success", 2)
+        else notify("Moderator Alert", "Disabled", "info", 2) end
+    end
+}))
+
+local function checkModerators()
+    if not _modAlertEnabled then return end
+
+    local now = tick()
+    if now - _modAlertLast < 60 then return end
+
+    local found = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        -- ✅ Проверяем и Name, и DisplayName (и даже Lowercase)
+        local name = p.Name
+        local disp = p.DisplayName
+        if MOD_NAMES[name] or MOD_NAMES[disp]
+           or MOD_NAMES[string.lower(name)] or MOD_NAMES[string.lower(disp)] then
+            -- ✅ НЕ исключаем LocalPlayer (чтобы можно было тестировать на себе)
+            table.insert(found, name .. " (" .. disp .. ")")
+        end
+    end
+
+    if #found > 0 then
+        _modAlertLast = now
+        local names = table.concat(found, ", ")
+        for i = 1, 2 do
+            task.delay((i - 1) * 1.5, function()
+                pcall(function()
+                    Window:Notify({
+                        Title = "⚠️ MODERATOR ON SERVER",
+                        Text = "Moderator detected: " .. names,
+                        Type = "warn",
+                        Duration = 15,
+                    })
+                end)
+            end)
+        end
+    end
+end
+
+task.spawn(function()
+    while true do
+        checkModerators()
+        task.wait(5)
+    end
+end)
